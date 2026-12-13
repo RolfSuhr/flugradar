@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from . import config as C, google, holidays, plan, routes, ryanair
-from .store import State, append_run, now_iso, write_obs
+from .store import State, append_run, now_iso, read_runs, write_obs
 
 
 def _google(q, st, rows, ts, today, stats, workers, max_sec):
@@ -133,7 +133,10 @@ def main():
         print(f"[plan] {len(q)} Suchen geplant, {due} fällig, {len(hubs)} Zwischenstopp-Städte")
         _google(q, st, rows, ts, today, stats, a.workers, a.minutes * 60)
         print(f"[google] ok={stats['ok']} leer/gesperrt={stats['blocked']} fehler={stats['fail']} {stats['stopped']}")
-        if not a.no_ryanair:
+        # Ryanair höchstens einmal je ~20 h (schont die Quelle; bei Sperre einfach aussetzen)
+        recent = [r for r in read_runs(store, 12) if (r.get("ryanair") or {}).get("calls")
+                  and r["ts"] >= (now - timedelta(hours=20)).strftime("%Y-%m-%dT%H:%MZ")]
+        if not a.no_ryanair and not recent:
             _ryanair(hubs, sub, st, rows, ts, today, stats, max_sec=360)
             print(f"[ryanair] {stats['ryanair']}")
         if a.debug:

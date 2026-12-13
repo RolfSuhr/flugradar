@@ -13,7 +13,7 @@ Beobachtet dauerhaft die Flugpreise Hamburg ⇄ Gran Canaria (nonstop) und Rück
 
 ## Wie es funktioniert
 
-- Läuft 4× täglich per GitHub Actions (`.github/workflows/radar.yml`), kostenlos.
+- Läuft alle 4 Stunden per GitHub Actions (`.github/workflows/radar.yml`), kostenlos.
 - **Google Flights** (über die Bibliothek [fli](https://github.com/punitarani/fli)): eine Suchseite je Strecke und Tag, nur Nonstop. Liefert alle Airlines und Googles Preisverlauf der letzten ~60 Tage.
 - **Ryanair:** Tagespreise eines ganzen Monats je Strecke.
 - **Streckennetz:** [airline-route-data](https://github.com/Jonty/airline-route-data), wöchentlich.

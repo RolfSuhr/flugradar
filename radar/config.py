@@ -13,7 +13,7 @@ H_OUT = 120               # Hinweg mit Zwischenstopp
 
 # Google-Abfragen
 CHUNK = 7                 # Flughäfen je Abfrage (Google-Maximum)
-BUDGET = 400              # Seiten je Lauf
+BUDGET = 500              # Seiten je Lauf
 MAX_MIN = 25              # Zeitdeckel fürs Sammeln (Minuten)
 WORKERS = 4
 

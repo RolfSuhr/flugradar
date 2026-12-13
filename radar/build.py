@@ -133,7 +133,8 @@ def _health(runs, D, legs, now):
         "last": last.get("ts"), "lastOk": ok_runs[-1]["ts"] if ok_runs else None,
         "stopped": last.get("stopped", ""), "errors": last.get("errors", [])[:3],
         "day": {k: sum(r.get(k, 0) for r in day_runs) for k in ("ok", "blocked", "fail")},
-        "ryanair": last.get("ryanair"), "runs": len(runs),
+        "ryanair": next(({**r["ryanair"], "ts": r["ts"]} for r in reversed(runs) if r.get("ryanair")), None),
+        "runs": len(runs),
         "directDays": sum(1 for r in D.values() for v in r.values() if v[0]),
         "legDays": sum(1 for r in legs.values() for v in r.values() if v[0]),
     }

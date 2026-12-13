@@ -243,7 +243,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
     <p><b>Gruppen:</b> Die günstigste Preisklasse hat oft nur wenige Plätze. Für 4 Personen kann der Preis pro Kopf höher sein – der Google-Link öffnet die Suche direkt mit eurer Personenzahl.</p>
     <p><b>Zwischenstopps</b> sind zwei getrennte Tickets. Verspätet sich der erste Flug, besteht kein Anspruch auf den zweiten – bei 2–5 Nächten Aufenthalt spielt das praktisch keine Rolle.</p>
     <p><b>Lübeck</b> hat keine Flüge nach Gran Canaria, aber Ryanair fliegt von London-Stansted, Málaga, Mallorca und ab 30.03.2027 Alicante nach Lübeck – das taucht bei den Zwischenstopps auf.</p>
-    <p><b>Aktualisierung:</b> Viermal am Tag automatisch. Nahe Termine werden täglich geprüft, weit entfernte seltener. Jeder Preis zeigt, wie alt er ist.</p>
+    <p><b>Aktualisierung:</b> Alle 4 Stunden automatisch. Nahe Termine werden täglich geprüft, weit entfernte seltener. Jeder Preis zeigt, wie alt er ist.</p>
   </div>
 </section>
 </main>
@@ -484,7 +484,7 @@ function renderInfo(){
   $('#curveNote').innerHTML=`<span style="color:var(--good);font-weight:600">Normale Wochen</span> · <span style="color:var(--buy);font-weight:600">Ferien & Feiertage</span> · gestrichelt = Startannahme. Lernstand: normal ${Math.round(c.learn.normal*100)} %, Ferien ${Math.round(c.learn.holiday*100)} % (${c.pairs.toLocaleString('de-DE')} Preisänderungen ausgewertet). Prozent = typischer Aufschlag gegenüber Buchung 180 Tage vorher.`;
   const H=D.health;
   $('#stats').innerHTML=[[H.directDays,'Tage mit Direktpreis'],[H.legDays,'Tage auf Stopp-Strecken'],[D.hubs.length,'Zwischenstopp-Städte'],[H.day.ok,'Google-Abrufe (24 h)']].map(([v,l])=>`<div><b>${(v??0).toLocaleString('de-DE')}</b>${l}</div>`).join('');
-  $('#health').innerHTML=`Letzter Lauf: ${H.last?esc(H.last.replace('T',' ').replace('Z',' UTC')):'–'}${H.stopped?` (beendet: ${esc(H.stopped)})`:''} · Ryanair: ${H.ryanair?`${H.ryanair.ok}/${H.ryanair.calls} Abrufe ok`:'–'} · Gesperrt/Fehler (24 h): ${H.day.blocked}/${H.day.fail}.`;
+  $('#health').innerHTML=`Letzter Lauf: ${H.last?esc(H.last.replace('T',' ').replace('Z',' UTC')):'–'}${H.stopped?` (beendet: ${esc(H.stopped)})`:''} · Ryanair (1× täglich): ${H.ryanair?`${H.ryanair.ok}/${H.ryanair.calls} Abrufe ok${H.ryanair.ok?'':' – gerade gesperrt, Google liefert Ryanair-Flüge trotzdem mit'}`:'–'} · Gesperrt/Fehler (24 h): ${H.day.blocked}/${H.day.fail}.`;
 }
 
 // ---------- Kopf + Navigation ----------

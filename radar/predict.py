@@ -76,8 +76,8 @@ def fit(hist, hdays):
         for L in range(LMAX - 1, -1, -1):
             f[L] = f[L + 1] + drift[_bin(L + 1)]
         curves[g] = f
-        near = [acc[g][i][1] / (acc[g][i][1] + K) for i, (a, _) in enumerate(BINS) if a <= 120]
-        learn[g] = round(sum(near) / len(near), 3)
+        share = [acc[g][i][1] / (acc[g][i][1] + K) for i in range(len(BINS))]
+        learn[g] = round(sum(share) / len(share), 3)     # Anteil der Kurve, der aus echten Daten kommt
     prior_f = {g: [_interp(p, L) for L in range(LMAX + 1)] for g, p in PRIOR.items()}
     return {"f": curves, "prior": prior_f, "learn": learn, "pairs": pairs}
 

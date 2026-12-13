@@ -1,16 +1,13 @@
 name: Flugradar
 
 on:
-  schedule:            # 4× täglich (UTC); GitHub startet oft ein paar Minuten später
-    - cron: "23 3 * * *"
-    - cron: "23 9 * * *"
-    - cron: "23 15 * * *"
-    - cron: "23 21 * * *"
+  schedule:            # alle 4 Stunden (UTC); GitHub startet oft ein paar Minuten später
+    - cron: "23 */4 * * *"
   workflow_dispatch:
     inputs:
       budget:
         description: "Google-Suchen in diesem Lauf"
-        default: "400"
+        default: "500"
       debug:
         description: "Rohdaten einer Suche sichern (true/false)"
         default: "false"
@@ -55,7 +52,7 @@ jobs:
       - name: Preise sammeln
         run: >
           python -m radar.collect --store store
-          --budget "${{ inputs.budget || (github.event_name == 'push' && '150') || '400' }}"
+          --budget "${{ inputs.budget || (github.event_name == 'push' && '200') || '500' }}"
           ${{ (inputs.debug == 'true' || github.event_name == 'push') && '--debug' || '' }}
 
       - name: Webseite bauen
