@@ -4,7 +4,7 @@ import re
 _BAD_NEG = re.compile(r"gemeinschafts[- ]?(bad|badezimmer|dusche|wc|toilette)|gemeinsam\w*\s+(genutzt\w*\s+)?(bad|badezimmer)|"
                       r"shared\s+bath|etagen(bad|dusche)|extern\w*\s+(\w+\s+)?(bad|badezimmer)|bad\s+auf\s+dem\s+flur", re.I)
 _BAD_POS = re.compile(r"eigene[mns]?\s+(bad|badezimmer|dusche)|privat\w*\s+(bad|badezimmer)|en[- ]?suite|private\s+bath|"
-                      r"mit\s+(einem\s+)?(bad|badezimmer|dusche)\b|badezimmer\s+im\s+zimmer", re.I)
+                      r"(mit|und)\s+(einem\s+|eigene[mns]?\s+)?(bad|badezimmer|dusche)\b|badezimmer\s+im\s+zimmer", re.I)
 _ONLY = re.compile(r"frauen|female|women|ladies|damen|mädchen|männer|male\s+only|nur\s+für\s+herren", re.I)
 _DORM = re.compile(r"schlafsaal|mehrbett|\bdorm|\bbett\s+im\b|kapsel|\bpod\b|gemischt|\bmixed\b|\bbed\s+in\b", re.I)
 _PRIV = re.compile(r"privat|private\b", re.I)

@@ -241,8 +241,61 @@ def forecast(tab, key, nmin=40):
     return None
 
 
+# ---------------- Konfidenz: Wie verlässlich ist „steigt“ bzw. „wird noch günstiger“? ----------------
+CONF_LB = [0.0, 0.35, 0.45, 0.55, 1.01]   # Klassen der unteren 80-%-Grenze der Wahrscheinlichkeit
+CONF_MIN = 25                             # Testfälle, ab denen die Trefferquote zählt
+
+
+def _neff(fc):
+    """Wirksame Fallzahl: Beobachtungen desselben Fluges hängen zusammen → höchstens 3 je Abflugtag."""
+    return max(1, min(fc["n"], 3 * fc["deps"]))
+
+
+def _wilson_lo(p, n, z=1.2816):
+    """Untere Grenze (80 %) einer Quote p aus n Fällen."""
+    d = 1 + z * z / n
+    return max(0.0, (p + z * z / (2 * n) - z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / d)
+
+
+def call(fc):
+    """Aussage wie im Kalender: ("up", p) = steigt eher · ("low", p) = binnen 30 Tagen noch günstiger · None"""
+    if not fc or fc["deps"] < 20:
+        return None
+    if fc["up"] >= 0.45:
+        return "up", fc["up"]
+    if fc["lower"] >= 0.5:
+        return "low", fc["lower"]
+    return None
+
+
+def _cbin(lb):
+    return next(i for i in range(len(CONF_LB) - 1) if lb < CONF_LB[i + 1])
+
+
+def confidence(fc, bt):
+    """→ {k, p, lb, hit, base, hn, lvl}: Trefferquote gleich sicherer oder sicherer Aussagen im Rückblick-Test.
+    Stufe 2 hoch: ≥ 65 % und ≥ 15 Punkte über Grundrate · 1 mittel: ≥ 50 % und ≥ 5 Punkte darüber · 0 niedrig"""
+    c = call(fc)
+    if not c:
+        return None
+    k, p = c
+    lb = _wilson_lo(p, _neff(fc))
+    rows = ((bt or {}).get("cal") or {}).get(k) or []
+    b = _cbin(lb)
+    n = sum(r[0] for r in rows[b:]); hits = sum(r[1] for r in rows[b:])
+    base = ((bt or {}).get("base") or {}).get(k)
+    if n >= CONF_MIN and base is not None:
+        hit = hits / n
+        lvl = 2 if hit >= max(0.65, base + 0.15) else 1 if hit >= max(0.5, base + 0.05) else 0
+    else:
+        hit, lvl = None, 2 if lb >= 0.55 else 1 if lb >= 0.45 else 0
+    return {"k": k, "p": round(p, 2), "lb": round(lb, 2), "hit": None if hit is None else round(hit, 2),
+            "base": None if base is None else round(base, 2), "hn": n, "lvl": lvl}
+
+
 def backtest(hist, typ, hdays):
-    """Halbe Abflugtage lernen, andere Hälfte vorhersagen. Brier-Skill > 0 = besser als pauschale Quote."""
+    """Halbe Abflugtage lernen, andere Hälfte vorhersagen. Brier-Skill > 0 = besser als pauschale Quote.
+    Dazu Trefferquoten der Aussagen „steigt“/„wird noch günstiger“ je Sicherheitsklasse (für die Konfidenz)."""
     odd = lambda dep: date.fromisoformat(dep).toordinal() % 2 == 1
     tab = train(hist, typ, hdays, keep=odd)
     g = tab.get(())
@@ -250,6 +303,8 @@ def backtest(hist, typ, hdays):
         return None
     base_up, base_low = g[1] / g[0], g[4] / g[0]
     e = {"up": [0.0, 0.0], "low": [0.0, 0.0]}
+    cal = {k: [[0, 0] for _ in CONF_LB[:-1]] for k in ("up", "low")}
+    hit = {"up": 0, "low": 0}
     n = 0
     for s in _samples(hist, typ, hdays, keep=lambda dep: not odd(dep)):
         f = forecast(tab, s["key"])
@@ -257,12 +312,17 @@ def backtest(hist, typ, hdays):
             continue
         n += 1
         au, al = float(s["y"] > TH), float(s["low"] < -TH)
+        hit["up"] += au; hit["low"] += al
+        for k, pk, y in (("up", f["up"], au), ("low", f["lower"], al)):   # jede Wahrscheinlichkeit, nicht nur Aussagen
+            row = cal[k][_cbin(_wilson_lo(pk, _neff(f)))]
+            row[0] += 1; row[1] += int(y)
         e["up"][0] += (f["up"] - au) ** 2
         e["up"][1] += (base_up - au) ** 2
         e["low"][0] += (f["lower"] - al) ** 2
         e["low"][1] += (base_low - al) ** 2
     bss = lambda k: round(1 - e[k][0] / e[k][1], 3) if e[k][1] else None
-    return {"n": n, "bss_up": bss("up"), "bss_low": bss("low")}
+    return {"n": n, "bss_up": bss("up"), "bss_low": bss("low"), "cal": cal,
+            "base": {k: round(v / n, 3) for k, v in hit.items()} if n else None}
 
 
 def feature_key(route, dep, today, price, series, typ, hdays):

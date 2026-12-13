@@ -99,6 +99,8 @@ def main():
                 nb = _med([days.get((d0 + timedelta(days=k)).isoformat(), [None])[0] for k in range(-10, 11) if k])
                 ser = dhist[r].get(day, {})
                 fc = predict.forecast(tab, predict.feature_key(r, day, today, p, ser, typ, hdays))
+                if fc:
+                    fc["cf"] = predict.confidence(fc, bt)
                 adv = predict.advise(day, today, p, ser, curve, nb, hdays, gi, fc)
                 adv["next"] = _next_step(lad[r], fl)
                 adv["yoy"] = _yoy(dhist[r], d0, today)
