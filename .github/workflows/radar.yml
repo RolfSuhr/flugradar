@@ -11,6 +11,9 @@ on:
       debug:
         description: "Rohdaten einer Suche sichern (true/false)"
         default: "false"
+      probe:
+        description: "Unterkunfts-Test ausführen (true/false)"
+        default: "false"
   push:
     branches: [main]
     paths: ["radar/**", "site/**", ".github/workflows/**", "requirements.txt"]
@@ -54,6 +57,11 @@ jobs:
           python -m radar.collect --store store
           --budget "${{ inputs.budget || (github.event_name == 'push' && '200') || '500' }}"
           ${{ (inputs.debug == 'true' || github.event_name == 'push') && '--debug' || '' }}
+
+      - name: Unterkunfts-Test
+        if: inputs.probe == 'true'
+        continue-on-error: true
+        run: pip install -q google-hotels && python -m radar.acc_probe --store store
 
       - name: Webseite bauen
         run: python -m radar.build --store store --out _site
