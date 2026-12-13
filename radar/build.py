@@ -166,7 +166,7 @@ def _stays(store, today):
 
     out = {}
     for name, r in S.get("c", {}).items():
-        rec = {"ts": r.get("ts")}
+        rec = {"ts": r.get("ts"), "q": r.get("q")}
         for k in ("h", "o"):
             rec[k] = [[p["n"], p["t"], p.get("r"), *c, [[o["cap"], int(o["dorm"]), o["f"], o["nm"]] for o in p["opt"]]]
                       for p in r.get(k) or [] if (c := cal(p.get("cal"))) and p.get("opt")]

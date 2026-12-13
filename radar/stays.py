@@ -38,7 +38,11 @@ def _total(x):
 def _cal(token, adults, nights):
     """Preiskalender → [Starttag, [Preis pro Nacht oder None …]]"""
     days = _gh().price_calendar(token, days=CAL, nights=nights, adults=adults)
-    pts = {d["checkInDate"]: _total(d) / nights for d in days if _total(d)}
+    span = lambda d: (date.fromisoformat(d["checkOutDate"]) - date.fromisoformat(d["checkInDate"])).days
+    pts = {d["checkInDate"]: _total(d) / nights for d in days if _total(d) and span(d) == nights}
+    if pts:   # Ausreißer (anderer Zimmertyp, Fehlpreis) raus: unter 40 % oder über 400 % des Medians
+        med = statistics.median(pts.values())
+        pts = {k: v for k, v in pts.items() if 0.4 * med <= v <= 4 * med}
     if not pts:
         return None
     s, e = min(pts), max(pts)
@@ -83,14 +87,16 @@ def _merge(new, old):
     return out
 
 
-def _kind(city, q, probe, kind, prev):
-    """Eine Art (h = Hostel, o = Hotel) einer Stadt → Häuser mit passenden Zimmern, Faktor und Kalender."""
+def _kind(city, q, probe, kind, prev, skip=frozenset()):
+    """Eine Art (h = Hostel, o = Hotel) einer Stadt → Häuser mit passenden Zimmern, Faktor und Kalender.
+    skip: Häuser, die schon als Hostel gefunden wurden (nicht doppelt als Hotel)"""
     gh, adults = _gh(), (1 if kind == "h" else 2)
     args = dict(check_in=probe, nights=1, adults=adults, sort_by="lowest_price", max_results=20)
     hs = (gh.search(f"Hostels in {q}", hotel_types=["hostels"], **args) if kind == "h"
           else gh.search(f"Hotels in {q}", property_mode="hotels", **args))
     hs = [h for h in hs if h.get("propertyToken") and _total(h) and (h.get("overallRating") or 5) >= MIN_RATING
-          and (kind == "h" or not _HOSTELISH.search(h.get("name") or ""))]
+          and (kind == "h" or not _HOSTELISH.search(h.get("name") or "")) and h["propertyToken"] not in skip]
+    seen = {h["propertyToken"] for h in hs}
     old = {p["t"]: p for p in prev or []}
     found, checked, rej = [], 0, set()
     for h in hs[:CHECK[kind]]:
@@ -121,7 +127,7 @@ def _kind(city, q, probe, kind, prev):
             p["cal"] = None
         if p["cal"]:
             out.append(p)
-    return out, {"checked": checked, "fit": len(found), "rej": sorted(rej)[:40]}
+    return out, {"checked": checked, "fit": len(found), "rej": sorted(rej)[:40]}, seen
 
 
 def _apts(q, probe):
@@ -148,10 +154,11 @@ def city(name, prev):
     q, t0 = QUERY.get(name, name), time.time()
     probe = (date.today() + timedelta(PROBE[(date.today().toordinal() // EVERY) % len(PROBE)])).isoformat()
     rec = {"ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "q": q, "probe": probe}
-    errs = []
+    errs, hostels = [], set()
     for k in ("h", "o"):
         try:
-            rec[k], rec["chk_" + k] = _kind(name, q, probe, k, (prev or {}).get(k))
+            rec[k], rec["chk_" + k], seen = _kind(name, q, probe, k, (prev or {}).get(k), hostels)
+            hostels |= seen if k == "h" else set()
         except Exception as e:
             errs.append(f"{k}: {type(e).__name__}: {e}"[:200]); rec[k] = (prev or {}).get(k, [])
     try:

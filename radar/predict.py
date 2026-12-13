@@ -281,16 +281,23 @@ def confidence(fc, bt):
     k, p = c
     lb = _wilson_lo(p, _neff(fc))
     rows = ((bt or {}).get("cal") or {}).get(k) or []
-    b = _cbin(lb)
-    n = sum(r[0] for r in rows[b:]); hits = sum(r[1] for r in rows[b:])
     base = ((bt or {}).get("base") or {}).get(k)
-    if n >= CONF_MIN and base is not None:
+    b, src, n, hits = _cbin(lb), None, 0, 0
+    for bb in range(b, 0, -1):            # eigene Klasse, sonst nächst schwächere (Klasse 0 = alles, sagt nichts)
+        n, hits = sum(r[0] for r in rows[bb:]), sum(r[1] for r in rows[bb:])
+        if n >= CONF_MIN:
+            src = bb
+            break
+    by_lb = 2 if lb >= 0.55 else 1 if lb >= 0.45 else 0
+    if src is not None and base is not None:
         hit = hits / n
         lvl = 2 if hit >= max(0.65, base + 0.15) else 1 if hit >= max(0.5, base + 0.05) else 0
+        if src < b:                       # geliehene Quote ist eine Untergrenze
+            lvl = max(lvl, by_lb)
     else:
-        hit, lvl = None, 2 if lb >= 0.55 else 1 if lb >= 0.45 else 0
+        hit, lvl, n = None, by_lb, 0
     return {"k": k, "p": round(p, 2), "lb": round(lb, 2), "hit": None if hit is None else round(hit, 2),
-            "base": None if base is None else round(base, 2), "hn": n, "lvl": lvl}
+            "min": src is not None and src < b, "base": None if base is None else round(base, 2), "hn": n, "lvl": lvl}
 
 
 def backtest(hist, typ, hdays):
