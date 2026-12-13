@@ -3,7 +3,7 @@ import argparse, json, shutil, statistics
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from . import config as C, eurostat, ground, holidays, predict, routes
+from . import stays, config as C, eurostat, ground, holidays, predict, routes
 from .store import State, read_runs
 
 AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
@@ -124,7 +124,7 @@ def main():
         "home": C.HOME, "alt": C.ALT_HOME, "dest": C.DEST, "nights": C.NIGHTS,
         "horizon": {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT},
         "airports": {k: v for k, v in sub["ap"].items()}, "airlines": names, "hubs": hubs, "holidays": hol,
-        "direct": D, "insights": ins, "health": _health(runs, D, legs, now),
+        "direct": D, "insights": ins, "health": {**_health(runs, D, legs, now), "stays": _stays_health(store)},
         "ground": [list(x) for x in ground.LINKS],
         "model": {"backtest": bt, "cases": (tab.get(()) or [0])[0], "h": predict.H,
                   "ladder": {r: {al: sorted(int(k) for k, n in v.items() if n >= 2)
@@ -138,12 +138,47 @@ def main():
     }
     (out / "data" / "core.json").write_text(json.dumps(core, ensure_ascii=False, separators=(",", ":")))
     (out / "data" / "legs.json").write_text(json.dumps(legs, separators=(",", ":")))
+    sx = _stays(store, today)
+    (out / "data" / "stays.json").write_text(json.dumps(sx, ensure_ascii=False, separators=(",", ":")))
     site = Path(__file__).parent.parent / "site"
     for f in site.iterdir():
         if f.is_file():
             shutil.copy(f, out / f.name)
     print(f"[build] direkt: {sum(len(v) for v in D.values())} Tage, Strecken: {len(legs)}, "
           f"Lernpaare: {curve['pairs']}, Lernstand: {curve['learn']}")
+
+
+def _stays(store, today):
+    """Unterkünfte für die Seite: je Stadt Hostels (h), Hotels (o), Ferienwohnungen (a), Kalender ab heute, ganze Euro.
+    h/o: [Name, Token, Bewertung, Start, Preise, [[Personen, Schlafsaalbett 0/1, Faktor, Zimmername] …]]
+    a:   [Name, Token, Bewertung, Start, Preise, Schläft, Anbieter]"""
+    S, t = stays.load(store), today.isoformat()
+
+    def cal(c):
+        if not c:
+            return None
+        s, ps = c
+        cut = max(0, (today - date.fromisoformat(s)).days)
+        ps = [None if p is None else round(p) for p in ps[cut:]]
+        return [max(s, t), ps] if any(p for p in ps) else None
+
+    out = {}
+    for name, r in S.get("c", {}).items():
+        rec = {"ts": r.get("ts")}
+        for k in ("h", "o"):
+            rec[k] = [[p["n"], p["t"], p.get("r"), *c, [[o["cap"], int(o["dorm"]), o["f"], o["nm"]] for o in p["opt"]]]
+                      for p in r.get(k) or [] if (c := cal(p.get("cal"))) and p.get("opt")]
+        rec["a"] = [[p["n"], p["t"], p.get("r"), *c, p.get("sl"), p.get("by")]
+                    for p in r.get("a") or [] if (c := cal(p.get("cal")))]
+        if rec["h"] or rec["o"] or rec["a"]:
+            out[name] = rec
+    return {"ts": (S.get("run") or {}).get("ts"), "c": out}
+
+
+def _stays_health(store):
+    S = stays.load(store)
+    c = S.get("c", {})
+    return {"cities": len(c), "hostel": sum(1 for r in c.values() if r.get("h")), "run": S.get("run")}
 
 
 def _next_step(lad, fl):

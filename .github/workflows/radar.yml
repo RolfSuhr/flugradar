@@ -11,9 +11,12 @@ on:
       debug:
         description: "Rohdaten einer Suche sichern (true/false)"
         default: "false"
-      probe:
-        description: "Unterkunfts-Test ausführen (true/false)"
-        default: "false"
+      stays:
+        description: "Unterkünfte: Städte pro Lauf"
+        default: "10"
+      only:
+        description: "Unterkünfte nur für diese Städte (Komma-Liste, leer = fällige)"
+        default: ""
   push:
     branches: [main]
     paths: ["radar/**", "site/**", ".github/workflows/**", "requirements.txt"]
@@ -58,10 +61,10 @@ jobs:
           --budget "${{ inputs.budget || (github.event_name == 'push' && '200') || '500' }}"
           ${{ (inputs.debug == 'true' || github.event_name == 'push') && '--debug' || '' }}
 
-      - name: Unterkunfts-Test
-        if: inputs.probe == 'true'
+      - name: Unterkünfte sammeln
         continue-on-error: true
-        run: pip install -q google-hotels && python -m radar.acc_probe --store store
+        timeout-minutes: 15
+        run: python -m radar.stays --store store --cities "${{ inputs.stays || '10' }}" --only "${{ inputs.only }}"
 
       - name: Webseite bauen
         run: python -m radar.build --store store --out _site
