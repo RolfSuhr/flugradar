@@ -66,5 +66,18 @@ def queue(G, px, today, now, budget):
                 continue
             lf = 1.5 if lead <= 30 else 1.2 if lead <= 90 else 1.0
             items.append((od >= 1, C.WEIGHT[kind] * min(od, 6.0) * lf, -lead, (kind, o, d, day)))
-    items.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
-    return [x[3] for x in items[:budget]], sum(1 for x in items if x[0])
+    key = lambda x: (x[0], x[1], x[2])
+    items.sort(key=key, reverse=True)
+    # Mindestanteil je Art mit fälligen Abfragen, Rest nach Dringlichkeit
+    share, picked, by = max(1, int(budget * C.MIN_SHARE)), set(), {}
+    for i, x in enumerate(items):
+        if x[0]:
+            by.setdefault(x[3][0], []).append(i)
+    for idx in by.values():
+        picked.update(idx[:share])
+    for i in range(len(items)):
+        if len(picked) >= budget:
+            break
+        picked.add(i)
+    sel = sorted((items[i] for i in picked), key=key, reverse=True)[:budget]
+    return [x[3] for x in sel], sum(1 for x in items if x[0])

@@ -24,7 +24,8 @@ FRESH = {
     "out": [(60, 7), (999, 14)],
     "hop": [(60, 7), (999, 14)],
 }
-WEIGHT = {"direct": 3.0, "ret": 1.0, "out": 0.6, "hop": 1.0}
+WEIGHT = {"direct": 3.0, "ret": 1.0, "out": 1.0, "hop": 1.0}
+MIN_SHARE = 0.15         # jede Art mit fälligen Abfragen bekommt mind. 15 % eines Laufs (keine verhungert)
 
 NIGHTS = (2, 5)           # Nächte am Zwischenstopp
 
