@@ -1,0 +1,31 @@
+[
+ {
+  "ts": "2026-12-13T11:14Z",
+  "ok": 143,
+  "blocked": 7,
+  "fail": 0,
+  "errors": [
+   "LPA>HAM 2026-12-14: Seite ohne ds:1-Daten",
+   "LPA>HAM 2026-12-19: Seite ohne ds:1-Daten",
+   "HAM>LPA 2026-12-24: Seite ohne ds:1-Daten",
+   "LPA>HAM 2026-12-28: Seite ohne ds:1-Daten",
+   "HAM>LPA 2027-01-03: Seite ohne ds:1-Daten",
+   "LPA>HAM 2027-01-04: Seite ohne ds:1-Daten",
+   "LPA>HAM 2027-02-22: Seite ohne ds:1-Daten"
+  ],
+  "stopped": "",
+  "planned": 150,
+  "due": 6060,
+  "hubs": 52,
+  "ryanair": {
+   "calls": 350,
+   "ok": 350,
+   "fail": 0,
+   "err": "",
+   "legs": 50,
+   "days": 10600
+  },
+  "secs": 232,
+  "rows": 9143
+ }
+]
