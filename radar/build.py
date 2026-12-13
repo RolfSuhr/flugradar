@@ -80,12 +80,13 @@ def main():
         D[r] = {}
         for day, (p, age, fl) in sorted(days.items()):
             adv = None
+            gi = (st.px.get(f"{r}|{day}") or {}).get("i")
+            gi = gi[1:] if gi and gi[2] == p else None   # nur gültig, wenn zum aktuellen Preis
             if p:
                 d0 = date.fromisoformat(day)
                 nb = _med([days.get((d0 + timedelta(days=k)).isoformat(), [None])[0] for k in range(-10, 11) if k])
-                adv = predict.advise(day, today, p, st.hist.get(r, {}).get(day, {}), curve, nb, hdays)
-            gi = (st.px.get(f"{r}|{day}") or {}).get("i")
-            D[r][day] = [p, age, fl[:6], adv, gi[1:] if gi else None]
+                adv = predict.advise(day, today, p, st.hist.get(r, {}).get(day, {}), curve, nb, hdays, gi)
+            D[r][day] = [p, age, fl[:6], adv, gi]
 
     # Zwischenstopp-Strecken (nur das Nötigste)
     legs = {r: {day: [v[0], v[1], [x[:5] for x in v[2][:2]]] for day, v in days.items()}
@@ -168,9 +169,13 @@ def _insights(D, legs, hubs, hol, today):
                 res.append((round(v[0] + price(ret_r, back), 2), d, back))
         trips[n] = sorted(res)[:5]
     # Ferienfenster (Schulferien SH)
-    wins = []
-    for h in hol:
-        if h["reg"] != "DE-SH" or h["type"] != "school" or h["from"] > lim(C.H_DIRECT):
+    wins, sh = [], {}
+    for h in sorted(hol, key=lambda h: (h["from"], h["to"])):
+        if h["reg"] == "DE-SH" and h["type"] == "school":
+            sh[(h["name"], h["to"][:4])] = h      # Dubletten: spätester Termin = Festland
+    for h in sorted(sh.values(), key=lambda h: h["from"]):
+        if h["reg"] != "DE-SH" or h["type"] != "school" or h["from"] > lim(C.H_DIRECT) \
+                or (date.fromisoformat(h["to"]) - date.fromisoformat(h["from"])).days < 4:
             continue
         f0, t0 = date.fromisoformat(h["from"]), date.fromisoformat(h["to"])
         o = [(D[out_r][d][0], d) for d in ((f0 + timedelta(days=k)).isoformat() for k in range(-2, 4))

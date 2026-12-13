@@ -140,6 +140,11 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   .adv p{margin:6px 0 0}
   svg.chart{width:100%;height:170px;display:block}
   .total{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .gauge{margin:10px 0 4px}
+  .gtrack{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--h0),var(--h2) 55%,var(--h4))}
+  .gtrack i{position:absolute;top:-4px;width:2px;height:18px;background:var(--ink);opacity:.45}
+  .gtrack b{position:absolute;top:-5px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--sun);border:3px solid var(--card);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+  .gl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
   </style>
   <div class="card">
     <h2>Fester Termin</h2>
@@ -347,6 +352,14 @@ function lineChart(svg,pts,opt={}){
     if(s.dots)s.data.forEach(p=>{g+=`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3" fill="${s.c}"/>`})}
   svg.innerHTML=g;
 }
+const LV={1:'sehr günstig',2:'günstig',3:'üblich',4:'eher teuer',5:'teuer'};
+function gauge(gi,p){
+  if(!gi||!gi[4]||!gi[5])return '';
+  const [lvl,,typ,,lo,hi]=gi, a=Math.min(lo,p)*.9, b=Math.max(hi,p)*1.05, x=v=>((v-a)/(b-a)*100).toFixed(1);
+  return `<div class="gauge" aria-label="Einordnung laut Google"><div class="gtrack"><i style="left:${x(typ)}%"></i><b style="left:${x(p)}%"></b></div>
+    <div class="gl"><span>${fP(lo)}</span><span>typisch ${fP(typ)}</span><span>${fP(hi)}</span></div>
+    <div class="mini">Google-Einordnung aus früheren Preisen: <b>${LV[lvl]||'–'}</b> (üblich ${fP(lo)}–${fP(hi)})</div></div>`;
+}
 function legCard(r,day,pax,title){
   const v=D.direct[r]?.[day], [o,d]=r.split('-'), h=holOf(day);
   if(!day)return `<div class="card"><h3>${title}</h3><div class="empty">Datum wählen.</div></div>`;
@@ -360,6 +373,7 @@ function legCard(r,day,pax,title){
     ${p==null?'<div class="empty">An diesem Tag gibt es keinen Nonstop-Flug.</div>':`
     <div class="adv"><div class="row" style="justify-content:space-between">${sig(a)}<span class="price">${fP(p)} <span class="mini">p. P.</span></span></div>
       <p>${esc(a?.t||'')}</p>
+      ${gauge(v[4],p)}
       <p class="mini">${a?.by?`Laut Kurve spätestens bis ${fD(a.by)} buchen, danach wird es spürbar teurer. `:''}${a?.n>1?`Tiefster beobachteter Preis: ${fP(a.low)} (${a.n} Abrufe).`:''}${a?.ch7?` Letzte 7 Tage: ${a.ch7>0?'+':''}${fP(a.ch7)}.`:''}</p></div>
     ${fl.map(f=>`<div class="flt"><span class="al">${esc(al(f[1]))}</span><span class="mini">${esc(f[3]||'')}–${esc(f[4]||'')} · ${esc(f[2]||'')}</span><span class="price" style="font-size:17px">${fP(f[0])}</span></div>`).join('')}
     ${pax>1?`<div class="mini" style="margin-top:6px">${pax} Personen: ab ${fP(p*pax)} (falls genug Plätze zum Bestpreis)</div>`:''}`}

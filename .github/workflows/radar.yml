@@ -71,7 +71,7 @@ jobs:
           git -c user.name="flugradar-bot" -c user.email="flugradar-bot@users.noreply.github.com" commit -qm "Daten $(date -u +%FT%H:%MZ)"
           git push -q -f "$REMOTE" data
 
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
@@ -83,4 +83,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

@@ -82,8 +82,12 @@ def fit(hist, hdays):
     return {"f": curves, "prior": prior_f, "learn": learn, "pairs": pairs}
 
 
-def advise(dep, today, price, series, curve, neighbors_med, hdays):
-    """Ampel + Begründung für einen Abflugtag. series: {JJJJMMTT: preis}."""
+LEVEL = {1: "sehr günstig", 2: "günstig", 3: "üblich", 4: "eher teuer", 5: "teuer"}
+
+
+def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None):
+    """Ampel + Begründung für einen Abflugtag.
+    series: {JJJJMMTT: preis}; gi: Googles Einschätzung [stufe, preis, typisch, diff, von, bis]."""
     L0 = (date.fromisoformat(dep) - today).days
     g = "holiday" if dep in hdays else "normal"
     f = curve["f"][g]
@@ -96,32 +100,39 @@ def advise(dep, today, price, series, curve, neighbors_med, hdays):
     by = next((L for L in range(L0c - 1, 0, -1) if f[L] - f[L0c] >= math.log(1.05)), None)
     vals = [v for v in series.values() if v]
     low, n = (min(vals) if vals else price), len(vals)
-    last = sorted(series.items())
     ch7 = None
-    if len(last) >= 2:
-        ref = [v for k, v in last if (date.fromisoformat(f"{k[:4]}-{k[4:6]}-{k[6:]}") >= today - timedelta(days=7))]
-        if ref:
-            ch7 = round(price - ref[0], 2)
+    recent = [v for k, v in sorted(series.items())
+              if date(int(k[:4]), int(k[4:6]), int(k[6:])) >= today - timedelta(days=7)]
+    if len(recent) >= 2:
+        ch7 = round(price - recent[0], 2)
     rel = price / neighbors_med if neighbors_med else 1.0
     conf = curve["learn"][g]
-    by_date = (date.fromisoformat(dep) - timedelta(days=by)).isoformat() if by else None
+    lvl, typ, lo, hi = (gi[0], gi[2], gi[4], gi[5]) if gi and len(gi) >= 6 else (None, None, None, None)
+    rng = f" ({lo:.0f}–{hi:.0f} €)" if lo and hi else ""
     if L0 <= 14:
         s, t = "buy", "Kurz vor Abflug: Preise steigen jetzt meist schnell."
+    elif lvl == 1:
+        s, t = "buy", f"Ungewöhnlich günstig – unter dem üblichen Preisbereich{rng}. Zuschlagen."
     elif saving >= 0.08 and conf >= 0.35 and best_L >= 10:
         wd = (date.fromisoformat(dep) - timedelta(days=best_L)).isoformat()
         s, t = "wait", f"Laut gelernter Kurve oft rund {saving:.0%} günstiger um den {_dm(wd)}"
+    elif lvl == 5 and L0 > 30:
+        s, t = "watch", f"Gerade teuer – über dem üblichen Bereich{rng}. Beobachten oder anderen Tag nehmen."
     elif n >= 3 and price > low * 1.1 and L0 > 30 and rise14 < 0.06:
         s, t = "watch", f"Lag schon bei {low:.0f} € – gerade {price - low:.0f} € darüber. Beobachten."
     elif rel >= 1.2 and L0 > 30:
         s, t = "watch", "Teurer als die Tage drumherum – ausweichen oder beobachten."
+    elif lvl == 2:
+        s, t = "buy", f"Günstig: unter dem typischen Preis von rund {typ:.0f} €. Gute Gelegenheit."
     elif rise14 >= 0.05 or (by and by >= L0c - 14):
         s, t = "buy", f"Jetzt buchen: in den nächsten 2 Wochen typischerweise +{rise14:.0%}."
     else:
         s, t = "good", "Guter Zeitpunkt – kein Preisrückgang zu erwarten."
-    if rel <= 0.85:
+    if rel <= 0.85 and "Nachbartage" not in t:
         t += " Günstiger als die Nachbartage."
+    by_date = (date.fromisoformat(dep) - timedelta(days=by)).isoformat() if by else None
     return {"s": s, "t": t, "by": by_date, "low": round(low, 2), "n": n, "ch7": ch7, "rel": round(rel, 2),
-            "save": round(saving, 3), "r14": round(rise14, 3), "g": g}
+            "save": round(saving, 3), "r14": round(rise14, 3), "g": g, "lvl": lvl}
 
 
 def _dm(iso):
