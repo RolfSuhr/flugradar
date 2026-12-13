@@ -52,7 +52,7 @@ nav a:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
     <div class="kpis" id="kpis"></div>
   </div>
   <nav aria-label="Bereiche"><div class="wrap" id="tabs">
-    <a href="#start">Überblick</a><a href="#termin">Fester Termin</a><a href="#flexibel">Flexibel suchen</a><a href="#multi">Multistopp</a><a href="#stopps">Zwischenstopps</a><a href="#info">So funktioniert's</a>
+    <a href="#start">Überblick</a><a href="#termin">Fester Termin</a><a href="#flexibel">Flexibel suchen</a><a href="#multi">Multistopp · Studentenspecial</a><a href="#stopps">Zwischenstopps</a><a href="#info">So funktioniert's</a>
   </div></nav>
 </header>
 
@@ -230,7 +230,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   .sumline{display:flex;flex-wrap:wrap;gap:8px 16px;margin:4px 0 6px;font-size:14px}
   </style>
   <div class="card">
-    <h2>Multistopp-Planer</h2>
+    <h2>Multistopp-Planer <span class="tag" style="font-size:14px;vertical-align:middle">Studentenspecial</span></h2>
     <p class="hint">Findet die günstigste komplette Reise: Hamburg/Lübeck → Stopps → Gran Canaria → Stopps → Hamburg/Lübeck. Flug, Zug und Fähre werden kombiniert, Hin- und Rückweg zusammen optimiert.</p>
     <form id="mForm">
       <div class="row" style="align-items:flex-end">
@@ -242,14 +242,15 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
       <div class="row" style="align-items:flex-end;margin-top:8px">
         <label class="f">Stopps Hinweg<select id="mSo"><option value="0">keine (direkt)</option><option value="1" selected>bis 1</option><option value="2">bis 2</option><option value="3">bis 3</option></select></label>
         <label class="f">Stopps Rückweg<select id="mSr"><option value="0">keine (direkt)</option><option value="1">bis 1</option><option value="2" selected>bis 2</option><option value="3">bis 3</option></select></label>
-        <label class="f">Nächte je Stopp<select id="mSn"><option value="1-2">1–2</option><option value="2-3" selected>2–3</option><option value="2-4">2–4</option><option value="3-5">3–5</option></select></label>
+        <label class="f">Nächte je Stopp<select id="mSn"><option value="0-0">0 – am selben Tag weiter</option><option value="0-1">0–1 – kurz, auch ohne Hotel</option><option value="1-1">1 – eine Nacht</option><option value="0-2" selected>0–2</option><option value="1-2">1–2</option><option value="0-3">0–3</option><option value="2-3">2–3</option><option value="2-4">2–4</option><option value="3-5">3–5</option></select></label>
         <label class="c"><input type="checkbox" id="mLbc" checked> Lübeck erlaubt</label>
         <label class="c"><input type="checkbox" id="mGround" checked> Zug/Fähre</label>
       </div>
       <details class="cities" id="mCities"><summary id="mCitySum">Stopp-Städte: alle</summary><div id="mCityChips"></div></details>
     </form>
   </div>
-  <div class="card"><div id="mSum"></div><div class="hint" id="mInfo"></div><div id="mRes"></div></div>
+  <div class="card"><div id="mSum"></div><div class="hint" id="mInfo"></div><div id="mRes"></div>
+    <p class="mini" style="margin-top:12px">0 Nächte = Umsteigen am selben Tag auf getrennten Tickets: eingeplant sind mind. 2½ h Puffer (5 h bei Flughafenwechsel, z. B. Stansted → Gatwick, 2 h vom Bahnhof zum Flughafen). Verpasst du wegen Verspätung den Anschluss, trägst du das Risiko selbst.</p></div>
 </section>
 
 <!-- Zwischenstopps -->
@@ -581,10 +582,13 @@ function mChips(){
 $('#mCityChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.all)mCities.clear();else{const c=b.dataset.c;mCities.has(c)?mCities.delete(c):mCities.add(c)}
   store.set('mcities',[...mCities]);mChips();renderMulti()});
-// Bester Flug je Stadt und Tag für die 4 Teilstrecken-Arten
+// Flug-Optionen je Stadt und Tag (bis zu 2 je Flughafen, mit Uhrzeiten) für die 4 Teilstrecken-Arten
+const mins=h=>h?+h.slice(0,2)*60+ +h.slice(3,5):null;
 function legTables(lbc){
-  const T={ri:{},ro:{},oi:{},oo:{}},put=(t,c,day,p,part)=>{const m=(t[c]??={});if(!m[day]||p<m[day].p)m[day]={p,part}};
-  const scan=(t,c,o,d)=>{const L=LEGS?.[`${o}-${d}`];if(L)for(const day in L){const v=L[day];if(v[0])put(t,c,day,v[0],{t:'f',o,d,day,v})}};
+  const T={ri:{},ro:{},oi:{},oo:{}};
+  const scan=(t,c,o,d)=>{const L=LEGS?.[`${o}-${d}`];if(!L)return;
+    for(const day in L){const v=L[day];if(!v[0])continue;const l=((t[c]??={})[day]??=[]);
+      const fl=v[2]?.length?v[2]:[[v[0],'','','','']];for(const f of fl)l.push({p:f[0],o,d,f:f[1]?f:null});l.sort((a,b)=>a.p-b.p)}};
   for(const h of D.hubs){const c=h.name;
     for(const a of h.ret_in)scan(T.ri,c,D.dest,a);
     for(const [b,home] of h.ret_out)if(lbc||home!=='LBC')scan(T.ro,c,b,home);
@@ -592,47 +596,64 @@ function legTables(lbc){
     for(const b of h.out_out)scan(T.oo,c,b,D.dest)}
   return T;
 }
+const fpart=(x,day)=>({t:'f',o:x.o,d:x.d,day,v:[x.p,0,x.f?[x.f]:[]],f:x.f});
+const arrMin=x=>x.f&&mins(x.f[4])>=mins(x.f[3])?mins(x.f[4]):null;   // Ankunft (Nachtflug = unbekannt)
+// Günstigster Flug, der zur Ankunft passt: ready = Minute der Ankunft am selben Tag (null = Übernachtung, egal)
+function pick(list,ready,arrAp){
+  for(const x of list||[]){if(ready==null)return x;if(!x.f)continue;
+    const mct=arrAp?(x.o===arrAp?150:300):120;if(mins(x.f[3])>=ready+mct)return x}
+  return null;
+}
+const groundOk=(ready,g)=>ready==null||Math.max(ready+60,420)+g.min<=1410;
+const groundArr=(ready,g)=>Math.max(ready==null?480:ready+60,420)+g.min;
 const gEdge=(c,to)=>(GN[c]||[]).find(g=>g.to===to);
 const gPart=(from,to,day,g)=>({t:'g',from,to,day,g});
 function pushTop(m,day,x,k=4){const l=(m[day]??=[]),i=l.findIndex(y=>y.sig===x.sig);
   if(i>=0){if(x.p>=l[i].p)return;l[i]=x}else l.push(x);l.sort((a,b)=>a.p-b.p);if(l.length>k)l.length=k}
-// Rückweg: Gran Canaria → c1 (→ c2 → c3 per Zug/Fähre) → nach Hause; Schlüssel = Abflugtag von Gran Canaria
-function retPaths(T,o){
-  const dep={},ok=c=>HUBN[c]&&(!o.cities||o.cities.has(c));
-  const home=(c,t)=>{let b=null;const f=T.ro[c]?.[t];if(f)b={p:f.p,parts:[f.part]};
-    const g=o.ground&&gEdge(c,'Hamburg');if(g&&(!b||gmid(g)<b.p))b={p:gmid(g),parts:[gPart(c,'Hamburg',t,g)]};return b};
-  const walk=(path,p,parts,c,t,d,left)=>{
-    const h=home(c,t);if(h&&!(parts[0].t==='g'&&h.parts[0].t==='g'))pushTop(dep,d,{p:p+h.p,parts:[...parts,...h.parts],cities:path,nights:[...path.nights],sig:path.join('>'),start:d,end:t});
+// Gemeinsamer Tiefensuch-Kern: nach der Ankunft in Stadt c (Tag t, ready/arrAp) entweder Schluss-Etappe oder per Zug/Fähre weiter
+function walker(o,last,key,store){
+  const ok=c=>HUBN[c]&&(!o.cities||o.cities.has(c));
+  const walk=(path,p,parts,c,t,start,left,ready,arrAp)=>{
+    const L=last(c,t,ready,arrAp);
+    if(L&&!(parts[0].t==='g'&&L.parts[0].t==='g'))pushTop(store,key(start,t),{p:p+L.p,parts:[...parts,...L.parts],cities:path,nights:[...path.nights],sig:path.join('>'),start,end:t});
     if(left<=0||!o.ground)return;
-    for(const g of GN[c]||[]){const c2=g.to;if(!ok(c2)||path.includes(c2))continue;
+    for(const g of GN[c]||[]){const c2=g.to;if(!ok(c2)||path.includes(c2)||!groundOk(ready,g))continue;
+      const ga=groundArr(ready,g);
       for(let n=o.n0;n<=o.n1;n++){const t2=add(t,n);if(t2>o.to)break;const np=[...path,c2];np.nights=[...path.nights,n];
-        walk(np,p+gmid(g),[...parts,gPart(c,c2,t,g)],c2,t2,d,left-1)}}};
+        walk(np,p+gmid(g),[...parts,gPart(c,c2,t,g)],c2,t2,start,left-1,n===0?ga:null,null)}}};
+  return {ok,walk};
+}
+// Rückweg: Gran Canaria → Stopps → nach Hause; Schlüssel = Abflugtag von Gran Canaria
+function retPaths(T,o){
+  const dep={};
+  const home=(c,t,ready,arrAp)=>{let b=null;const f=pick(T.ro[c]?.[t],ready,arrAp);if(f)b={p:f.p,parts:[fpart(f,t)]};
+    const g=o.ground&&gEdge(c,'Hamburg');if(g&&groundOk(ready,g)&&(!b||gmid(g)<b.p))b={p:gmid(g),parts:[gPart(c,'Hamburg',t,g)]};return b};
+  const {ok,walk}=walker(o,home,(start)=>start,dep);
   for(const h of D.hubs){const c=h.name;if(!ok(c))continue;
-    const firsts=[];for(const d in T.ri[c]||{})if(d>=o.from&&d<=o.to)firsts.push([d,T.ri[c][d].p,T.ri[c][d].part]);
-    const fe=o.ground&&gEdge(c,'Gran Canaria');if(fe)for(let d=o.from;d<=o.to&&d<=o.last;d=add(d,1))firsts.push([d,gmid(fe),gPart('Gran Canaria',c,d,fe)]);
-    for(const [d,p,part] of firsts)for(let n=o.n0;n<=o.n1;n++){const t=add(d,n);if(t>o.to)break;const path=[c];path.nights=[n];walk(path,p,[part],c,t,d,o.stops-1)}}
+    const firsts=[];
+    for(const d in T.ri[c]||{})if(d>=o.from&&d<=o.to)for(const x of T.ri[c][d].slice(0,3))firsts.push([d,x.p,fpart(x,d),arrMin(x),x.d]);
+    const fe=o.ground&&gEdge(c,'Gran Canaria');if(fe)for(let d=o.from;d<=o.to&&d<=o.last;d=add(d,1))firsts.push([d,gmid(fe),gPart('Gran Canaria',c,d,fe),groundArr(null,fe),null]);
+    for(const [d,p,part,am,ap] of firsts)for(let n=o.n0;n<=o.n1;n++){const t=add(d,n);if(t>o.to)break;if(n===0&&am==null)continue;
+      const path=[c];path.nights=[n];walk(path,p,[part],c,t,d,o.stops-1,n===0?am:null,n===0?ap:null)}}
   return dep;
 }
-// Hinweg: Hamburg/Lübeck → c1 (→ c2 → c3 per Zug/Fähre) → Gran Canaria; Schlüssel = Ankunftstag auf Gran Canaria
+// Hinweg: Hamburg/Lübeck → Stopps → Gran Canaria; Schlüssel = Ankunftstag auf Gran Canaria
 function outPaths(T,o){
-  const arr={},ok=c=>HUBN[c]&&(!o.cities||o.cities.has(c));
-  const toGC=(c,t)=>{let b=null;const f=T.oo[c]?.[t];if(f)b={p:f.p,parts:[f.part]};
-    const g=o.ground&&gEdge(c,'Gran Canaria');if(g&&(!b||gmid(g)<b.p))b={p:gmid(g),parts:[gPart(c,'Gran Canaria',t,g)]};return b};
-  const walk=(path,p,parts,c,t,start,left)=>{
-    const g1=toGC(c,t);if(g1&&!(parts[0].t==='g'&&g1.parts[0].t==='g'))pushTop(arr,t,{p:p+g1.p,parts:[...parts,...g1.parts],cities:path,nights:[...path.nights],sig:path.join('>'),start,end:t});
-    if(left<=0||!o.ground)return;
-    for(const g of GN[c]||[]){const c2=g.to;if(!ok(c2)||path.includes(c2))continue;
-      for(let n=o.n0;n<=o.n1;n++){const t2=add(t,n);if(t2>o.to)break;const np=[...path,c2];np.nights=[...path.nights,n];
-        walk(np,p+gmid(g),[...parts,gPart(c,c2,t,g)],c2,t2,start,left-1)}}};
+  const arr={};
+  const toGC=(c,t,ready,arrAp)=>{let b=null;const f=pick(T.oo[c]?.[t],ready,arrAp);if(f)b={p:f.p,parts:[fpart(f,t)]};
+    const g=o.ground&&gEdge(c,'Gran Canaria');if(g&&groundOk(ready,g)&&(!b||gmid(g)<b.p))b={p:gmid(g),parts:[gPart(c,'Gran Canaria',t,g)]};return b};
+  const {ok,walk}=walker(o,toGC,(start,t)=>t,arr);
   for(const h of D.hubs){const c=h.name;if(!ok(c))continue;
-    const firsts=[];for(const d in T.oi[c]||{})if(d>=o.from&&d<=o.to)firsts.push([d,T.oi[c][d].p,T.oi[c][d].part]);
-    const tr=o.ground&&gEdge(c,'Hamburg');if(tr)for(let d=o.from;d<=o.to&&d<=o.last;d=add(d,1))firsts.push([d,gmid(tr),gPart('Hamburg',c,d,tr)]);
-    for(const [d,p,part] of firsts)for(let n=o.n0;n<=o.n1;n++){const t=add(d,n);if(t>o.to)break;const path=[c];path.nights=[n];walk(path,p,[part],c,t,d,o.stops-1)}}
+    const firsts=[];
+    for(const d in T.oi[c]||{})if(d>=o.from&&d<=o.to)for(const x of T.oi[c][d].slice(0,3))firsts.push([d,x.p,fpart(x,d),arrMin(x),x.d]);
+    const tr=o.ground&&gEdge(c,'Hamburg');if(tr)for(let d=o.from;d<=o.to&&d<=o.last;d=add(d,1))firsts.push([d,gmid(tr),gPart('Hamburg',c,d,tr),groundArr(null,tr),null]);
+    for(const [d,p,part,am,ap] of firsts)for(let n=o.n0;n<=o.n1;n++){const t=add(d,n);if(t>o.to)break;if(n===0&&am==null)continue;
+      const path=[c];path.nights=[n];walk(path,p,[part],c,t,d,o.stops-1,n===0?am:null,n===0?ap:null)}}
   return arr;
 }
 function edgeLi(p,pax){
   if(p.t==='g'){const g=p.g;return `<li class="edge"><span><span class="mode ${esc(g.mode)}">${esc(g.mode)}</span>${fD(p.day)} · ca. ${dur(g.min)} · Richtwert</span><span class="pp">${g.lo}–${g.hi} €</span><a href="${esc(g.url)}" target="_blank" rel="noopener" aria-label="${esc(g.mode)} buchen">↗</a></li>`}
-  const f=p.v[2]?.[0];
+  const f=p.f||p.v[2]?.[0];
   return `<li class="edge"><span><span class="mode">Flug</span>${fD(p.day)} · ${f?`<b>${esc(al(f[1]))}</b> ${esc(f[3]||'')}–${esc(f[4]||'')}`:''} · ${esc(p.o)}→${esc(p.d)}</span><span class="pp">${fP(p.v[0])}</span><a href="${gLink([p.o],[p.d],p.day,1)}" target="_blank" rel="noopener" aria-label="Bei Google Flights prüfen">↗</a></li>`;
 }
 const nodeName=p=>p.t==='g'?p.to:city(p.d), fromName=p=>p.t==='g'?p.from:city(p.o);
@@ -641,12 +662,15 @@ function tripCard(r,pax,dir){
   const stops=[...r.x.cities.map((c,i)=>[c,r.x.nights[i]]),['Gran Canaria',r.m],...r.y.cities.map((c,i)=>[c,r.y.nights[i]])];
   const route=[fromName(P[0]),...stops.map(([c,n])=>`${c} (${n})`),nodeName(P[P.length-1])].join(' → ');
   let li=`<li class="node">${esc(fromName(P[0]))}</li>`,si=0;
-  for(const p of P){li+=edgeLi(p,pax);const nm=nodeName(p),s=stops[si];
-    if(s&&s[0]===nm){li+=`<li class="node ${nm==='Gran Canaria'?'gc':''}">${esc(nm)} <span>· ${s[1]} Nächte</span></li>`;si++}
-    else if(p===P[P.length-1])li+=`<li class="node">${esc(nm)}</li>`}
+  P.forEach((p,i)=>{li+=edgeLi(p,pax);const nm=nodeName(p),s=stops[si],nx=P[i+1];
+    if(s&&s[0]===nm){const nf=nx&&(nx.f||nx.v?.[2]?.[0]),dep=nf?mins(nf[3]):null,arr=p.t==='f'&&(p.f||p.v?.[2]?.[0])?mins((p.f||p.v[2][0])[4]):null;
+      const note=s[1]===0?`Umsteigen am selben Tag${dep!=null&&arr!=null?` · ${Math.floor((dep-arr)/60)} h ${(dep-arr)%60} min Puffer`:''}`
+        :s[1]===1?(dep!=null&&dep<=540?'1 Nacht · früher Abflug, ohne Hotel machbar':'1 Nacht'):`${s[1]} Nächte`;
+      li+=`<li class="node ${nm==='Gran Canaria'?'gc':''}">${esc(nm)} <span>· ${note}</span></li>`;si++}
+    else if(i===P.length-1)li+=`<li class="node">${esc(nm)}</li>`});
   const sv=dir!=null?dir-r.p:null;
   return `<div class="trip"><div class="hd"><div><b>${fD(st)} – ${fD(end)}</b> · ${diff(st,end)+1} Tage</div><div style="text-align:right"><span class="price">${fP(r.p)}</span><div class="mini">${pax>1?`${fP(r.p*pax)} für ${pax}`:'p. P.'}</div></div></div>
-    <div class="route">${esc(route)}</div>${sv>1?`<div class="save">${fP(sv)} günstiger als die günstigste Direktreise im Zeitraum</div>`:''}${gNote(P)?`<div class="mini">${gNote(P).slice(3)} (Richtwert)</div>`:''}
+    <div class="route" title="In Klammern: Nächte">${esc(route)}</div>${sv>1?`<div class="save">${fP(sv)} günstiger als die günstigste Direktreise im Zeitraum</div>`:''}${gNote(P)?`<div class="mini">${gNote(P).slice(3)} (Richtwert)</div>`:''}
     <ol class="tl">${li}</ol></div>`;
 }
 async function renderMulti(){
