@@ -1,0 +1,146 @@
+"""Ein Sammel-Lauf: dringendste Suchen abarbeiten, Ryanair-Kalender holen, alles speichern."""
+import argparse, json, time, traceback
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+from . import config as C, google, holidays, plan, routes, ryanair
+from .store import State, append_run, now_iso, write_obs
+
+
+def _google(q, st, rows, ts, today, stats, workers, max_sec):
+    """Parallel abrufen; bricht ab bei Sperre, hoher Fehlerquote oder Zeitende."""
+    t0, it, busy = time.time(), iter(q), {}
+
+    def job(item):
+        kind, o, d, day = item
+        try:
+            return item, "ok", google.fetch(o, d, day), ""
+        except google.Blocked as e:
+            return item, "blocked", None, str(e)
+        except Exception as e:
+            return item, "fail", None, f"{type(e).__name__}: {e}"[:300]
+
+    def stop():
+        bad = stats["blocked"] + stats["fail"]
+        if stats["ok"] == 0 and stats["blocked"] >= 6:
+            return "gesperrt"
+        if bad >= 20 and bad > 0.6 * (bad + stats["ok"]):
+            return "zu viele Fehler"
+        if time.time() - t0 > max_sec:
+            return "Zeitdeckel"
+        return ""
+
+    with ThreadPoolExecutor(workers) as ex:
+        while True:
+            reason = stop()
+            while not reason and len(busy) < workers * 2:
+                item = next(it, None)
+                if item is None:
+                    break
+                busy[ex.submit(job, item)] = item
+            if not busy:
+                stats["stopped"] = reason
+                break
+            done, _ = wait(busy, return_when=FIRST_COMPLETED)
+            for fut in done:
+                busy.pop(fut)
+                (kind, o, d, day), status, fl, err = fut.result()
+                stats[status] += 1
+                if err and len(stats["errors"]) < 8:
+                    stats["errors"].append(f"{'+'.join(o)}>{'+'.join(d)} {day}: {err}")
+                if status != "ok":
+                    continue
+                for a in o:
+                    for b in d:
+                        f = [x for x in fl if x["o"] == a and x["d"] == b]
+                        st.put_google(ts, a, b, day, f)
+                        rows.append({"ts": ts, "src": "g", "o": a, "d": b, "day": day, "min": f[0]["p"] if f else "",
+                                     "al": f[0]["al"] if f else "", "n": len(f)})
+                        if kind == "direct" and f:
+                            st.add_hist(f"{a}-{b}", day, today.isoformat(), f[0]["p"])
+
+
+def _ryanair_legs(hubs, sub):
+    """Alle relevanten Strecken, auf denen laut Netz Ryanair fliegt."""
+    pairs = {(C.HOME, C.DEST), (C.DEST, C.HOME)}
+    for h in hubs:
+        pairs |= {(C.DEST, a) for a in h["ret_in"]} | {tuple(x) for x in h["ret_out"]}
+        pairs |= {tuple(x) for x in h["out_in"]} | {(a, C.DEST) for a in h["out_out"]}
+    car = lambda o, d: sub["out"].get(o, {}).get(d) or sub["in"].get(d, {}).get(o) or []
+    return sorted(p for p in pairs if "Ryanair" in car(*p))
+
+
+def _ryanair(hubs, sub, st, rows, ts, today, stats, max_sec):
+    legs = _ryanair_legs(hubs, sub)
+    last = today + timedelta(days=C.H_RET)
+    months, m = [], today.replace(day=1)
+    while m <= last:
+        months.append(m)
+        m = (m + timedelta(days=32)).replace(day=1)
+    res, rs = ryanair.run(legs, months, max_sec=max_sec)
+    lo, hi = (today + timedelta(days=1)).isoformat(), last.isoformat()
+    for (o, d, day), fare in res.items():
+        if lo <= day <= hi:
+            st.put_ryanair(ts, o, d, day, fare)
+            rows.append({"ts": ts, "src": "r", "o": o, "d": d, "day": day, "min": fare["p"] if fare else "",
+                         "al": "FR" if fare else "", "n": 1 if fare else 0})
+            if fare and {o, d} == {C.HOME, C.DEST}:
+                st.add_hist(f"{o}-{d}", day, today.isoformat(), fare["p"])
+    stats["ryanair"] = {**rs, "legs": len(legs), "days": len(res)}
+
+
+def _debug(store, today):
+    """Eine Rohseite sichern, um Googles Datenformat zu prüfen."""
+    day = (today + timedelta(days=60)).isoformat()
+    fl, inner = google.fetch((C.HOME,), (C.DEST,), day, raw=True)
+    p = Path(store) / "debug"
+    p.mkdir(parents=True, exist_ok=True)
+    (p / "payload.json").write_text(json.dumps(inner, ensure_ascii=False, default=str))
+    (p / "flights.json").write_text(json.dumps({"url": google.url((C.HOME,), (C.DEST,), day), "flights": fl},
+                                               ensure_ascii=False, indent=1))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--store", default="store")
+    ap.add_argument("--budget", type=int, default=C.BUDGET)
+    ap.add_argument("--minutes", type=float, default=C.MAX_MIN)
+    ap.add_argument("--workers", type=int, default=C.WORKERS)
+    ap.add_argument("--debug", action="store_true")
+    ap.add_argument("--no-ryanair", action="store_true")
+    a = ap.parse_args()
+    store, t0, ts = Path(a.store), time.time(), now_iso()
+    today = datetime.now(ZoneInfo(C.TZ)).date()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    stats = {"ts": ts, "ok": 0, "blocked": 0, "fail": 0, "errors": [], "stopped": ""}
+    sub = routes.load(store)
+    hubs = routes.hubs(sub)
+    st = State(store)
+    rows = []
+    try:
+        q, due = plan.queue(plan.groups(hubs, sub), st.px, today, now, a.budget)
+        stats.update(planned=len(q), due=due, hubs=len(hubs))
+        print(f"[plan] {len(q)} Suchen geplant, {due} fällig, {len(hubs)} Zwischenstopp-Städte")
+        _google(q, st, rows, ts, today, stats, a.workers, a.minutes * 60)
+        print(f"[google] ok={stats['ok']} leer/gesperrt={stats['blocked']} fehler={stats['fail']} {stats['stopped']}")
+        if not a.no_ryanair:
+            _ryanair(hubs, sub, st, rows, ts, today, stats, max_sec=360)
+            print(f"[ryanair] {stats['ryanair']}")
+        if a.debug:
+            _debug(store, today)
+    except Exception:
+        stats["errors"].append(traceback.format_exc()[-800:])
+        print(traceback.format_exc())
+    finally:
+        st.save(today.isoformat())
+        write_obs(store, ts, rows)
+        holidays.load(store, today)
+        stats["secs"] = round(time.time() - t0)
+        stats["rows"] = len(rows)
+        append_run(store, stats)
+        print(json.dumps(stats, ensure_ascii=False)[:2000])
+
+
+if __name__ == "__main__":
+    main()

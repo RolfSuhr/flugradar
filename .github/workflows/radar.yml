@@ -1,0 +1,83 @@
+name: Flugradar
+
+on:
+  schedule:            # 4× täglich (UTC); GitHub startet oft ein paar Minuten später
+    - cron: "23 3 * * *"
+    - cron: "23 9 * * *"
+    - cron: "23 15 * * *"
+    - cron: "23 21 * * *"
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: "Google-Suchen in diesem Lauf"
+        default: "400"
+      debug:
+        description: "Rohdaten einer Suche sichern (true/false)"
+        default: "false"
+  push:
+    branches: [main]
+    paths: ["radar/**", "site/**", ".github/workflows/**", "requirements.txt"]
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: flugradar
+  cancel-in-progress: false
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Daten laden (Branch data)
+        run: |
+          set +e; git ls-remote --exit-code --heads origin data >/dev/null; rc=$?; set -e
+          if [ $rc -eq 0 ]; then git clone -q --depth 1 --branch data --single-branch "$REMOTE" store && rm -rf store/.git
+          elif [ $rc -eq 2 ]; then mkdir -p store
+          else echo "Branch-Abfrage fehlgeschlagen"; exit 1; fi
+          echo "OBS_BEFORE=$(find store/obs -name '*.csv.gz' 2>/dev/null | wc -l)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -q -r requirements.txt
+
+      - name: Preise sammeln
+        run: >
+          python -m radar.collect --store store
+          --budget "${{ inputs.budget || (github.event_name == 'push' && '150') || '400' }}"
+          ${{ (inputs.debug == 'true' || github.event_name == 'push') && '--debug' || '' }}
+
+      - name: Webseite bauen
+        run: python -m radar.build --store store --out _site
+
+      - name: Webseite veröffentlichen (Branch gh-pages)
+        run: |
+          cd _site && touch .nojekyll && git init -q -b gh-pages && git add -A
+          git -c user.name="flugradar-bot" -c user.email="flugradar-bot@users.noreply.github.com" commit -qm "Seite $(date -u +%FT%H:%MZ)"
+          git push -q -f "$REMOTE" gh-pages
+
+      - name: Pages-Build anstoßen
+        continue-on-error: true
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
+          mkdir -p store/meta && gh api "repos/${{ github.repository }}/pages" > store/meta/pages.json || true
+
+      - name: Daten sichern (ein Commit, ersetzt den alten)
+        if: always()
+        run: |
+          [ -d store/state ] || { echo "kein Zustand – nichts zu sichern"; exit 0; }
+          n=$(find store/obs -name '*.csv.gz' | wc -l)
+          [ "$n" -ge "$OBS_BEFORE" ] || { echo "Weniger Beobachtungen als vorher ($n < $OBS_BEFORE) – Abbruch"; exit 1; }
+          cd store && git init -q -b data && git add -A
+          git -c user.name="flugradar-bot" -c user.email="flugradar-bot@users.noreply.github.com" commit -qm "Daten $(date -u +%FT%H:%MZ)"
+          git push -q -f "$REMOTE" data

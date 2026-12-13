@@ -1,0 +1,83 @@
+"""Datenablage im Branch `data`: Zustand (aktuelle Preise) + unveränderliche Beobachtungen."""
+import csv, gzip, io, json
+from datetime import datetime, timezone
+from pathlib import Path
+
+FIELDS = ["ts", "src", "o", "d", "day", "min", "al", "n"]
+
+
+def now_iso():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def _rj(p, default):
+    if not p.exists():
+        return default
+    with gzip.open(p, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _wj(p, obj):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(p, "wt", encoding="utf-8", compresslevel=6) as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+
+
+class State:
+    """px: aktuelle Flüge je Strecke+Tag (g = Google, r = Ryanair); hist: Tagesminimum je Abruftag."""
+
+    def __init__(self, store: Path):
+        self.dir = Path(store) / "state"
+        self.px = _rj(self.dir / "prices.json.gz", {}).get("px", {})
+        self.hist = _rj(self.dir / "hist.json.gz", {})
+
+    def save(self, today: str):
+        # Vergangene Tage aufräumen (Historie bleibt fürs Lernen)
+        self.px = {k: v for k, v in self.px.items() if k.rsplit("|", 1)[1] >= today}
+        _wj(self.dir / "prices.json.gz", {"v": 1, "px": self.px})
+        _wj(self.dir / "hist.json.gz", self.hist)
+
+    def put_google(self, ts, o, d, day, flights):
+        e = self.px.setdefault(f"{o}-{d}|{day}", {})
+        e["g"] = [ts, [[f["p"], f["al"], f["fn"], f["dep"], f["arr"], f["dur"], f["an"]] for f in flights[:8]]]
+
+    def put_ryanair(self, ts, o, d, day, fare):
+        e = self.px.setdefault(f"{o}-{d}|{day}", {})
+        e["r"] = [ts, None] if fare is None else [ts, [fare["p"], fare["dep"], fare["arr"], fare["fn"]]]
+
+    def add_hist(self, route, day, obs_day, price):
+        """Tagesminimum je Abruftag (für Verlauf + Lernkurve)."""
+        if price is None:
+            return
+        h = self.hist.setdefault(route, {}).setdefault(day, {})
+        k = obs_day.replace("-", "")
+        h[k] = min(price, h.get(k, price))
+
+
+def write_obs(store: Path, ts: str, rows):
+    """Eine Datei je Lauf: obs/JJJJ/MM/TT-HHMM.csv.gz (nie überschrieben)."""
+    if not rows:
+        return None
+    p = Path(store) / "obs" / ts[:4] / ts[5:7] / f"{ts[8:10]}-{ts[11:13]}{ts[14:16]}.csv.gz"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=FIELDS)
+    w.writeheader()
+    w.writerows(rows)
+    with gzip.open(p, "wt", encoding="utf-8") as f:
+        f.write(buf.getvalue())
+    return p
+
+
+def append_run(store: Path, info: dict):
+    p = Path(store) / "meta" / "runs.jsonl"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a") as f:
+        f.write(json.dumps(info, ensure_ascii=False) + "\n")
+
+
+def read_runs(store: Path, n=60):
+    p = Path(store) / "meta" / "runs.jsonl"
+    if not p.exists():
+        return []
+    return [json.loads(x) for x in p.read_text().splitlines()[-n:] if x.strip()]
