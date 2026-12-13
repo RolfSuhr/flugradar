@@ -32,6 +32,8 @@ Beobachtet dauerhaft die Flugpreise Hamburg ⇄ Gran Canaria (nonstop) und Rück
 - **Sofort aktualisieren:** Reiter *Actions* → *Flugradar* → *Run workflow*.
 - **Einstellungen:** `radar/config.py` (Flughäfen, Zeiträume, Abfragen je Lauf, Nächte am Stopp).
 - **Daten:** liegen im Branch `data` (`obs/` = jede Beobachtung, `state/` = aktueller Stand).
+- **Backup:** Jeder Lauf packt Code, Daten und fertige Webseite in `backup/flugradar-backup.zip` (Link auf der Seite unter *So funktioniert's*). Umzug und Betrieb ohne GitHub: siehe `BACKUP.md`.
+- **Aktiv bleiben:** GitHub pausiert geplante Läufe öffentlicher Repositories nach 60 Tagen ohne Aktivität; der Workflow meldet sich deshalb bei jedem Lauf selbst wieder an.
 
 ## Grenzen
 

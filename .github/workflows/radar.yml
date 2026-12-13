@@ -25,6 +25,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: write        # Workflow aktiv halten (siehe Schritt „Aktiv halten“)
 
 concurrency:
   group: flugradar
@@ -68,6 +69,21 @@ jobs:
 
       - name: Webseite bauen
         run: python -m radar.build --store store --out _site
+
+      - name: Backup packen (Code, Daten, fertige Webseite → backup/flugradar-backup.zip)
+        continue-on-error: true
+        run: |
+          B=$(mktemp -d); mkdir -p "$B/code" "$B/daten" "$B/webseite" _site/backup
+          git archive HEAD | tar -x -C "$B/code"
+          cp -r store/. "$B/daten/" && rm -rf "$B/daten/debug" "$B/daten/.git"
+          cp -r _site/. "$B/webseite/" && rm -rf "$B/webseite/backup"
+          cp BACKUP.md "$B/ANLEITUNG.md"
+          (cd "$B" && zip -qr "$GITHUB_WORKSPACE/_site/backup/flugradar-backup.zip" .)
+          ls -la _site/backup
+
+      - name: Aktiv halten (GitHub pausiert geplante Läufe nach 60 Tagen ohne Aktivität)
+        continue-on-error: true
+        run: gh workflow enable radar.yml -R "${{ github.repository }}"
 
       - name: Daten sichern (ein Commit, ersetzt den alten)
         if: always()
