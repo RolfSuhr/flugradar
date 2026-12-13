@@ -22,10 +22,16 @@ FRESH = {
     "direct": [(45, 1), (120, 2), (200, 4), (999, 7)],
     "ret": [(60, 4), (120, 7), (999, 14)],
     "out": [(60, 7), (999, 14)],
+    "hop": [(60, 7), (999, 14)],
 }
-WEIGHT = {"direct": 3.0, "ret": 1.0, "out": 0.6}
+WEIGHT = {"direct": 3.0, "ret": 1.0, "out": 0.6, "hop": 1.0}
 
 NIGHTS = (2, 5)           # Nächte am Zwischenstopp
+
+# Zweitziele: Flüge von allen Stopp-Städten dorthin und zurück werden mitgesammelt
+# (z. B. Gran Canaria → Stadt X → Mallorca → Hamburg). Weitere Flughäfen einfach ergänzen.
+HOPS = ["PMI"]
+H_HOP = 180
 
 # Strecken, die im Routen-Datensatz noch fehlen (Ryanair ab 30.03.2027)
 EXTRA_ROUTES = [("ALC", "LBC", "Ryanair"), ("LBC", "ALC", "Ryanair")]

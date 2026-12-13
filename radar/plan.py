@@ -3,7 +3,7 @@ import math
 from datetime import datetime, timedelta
 from . import config as C
 
-HORIZON = {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT}
+HORIZON = {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT, "hop": C.H_HOP}
 
 
 def _chunks(xs, n=C.CHUNK):
@@ -28,6 +28,10 @@ def groups(hubs, sub):
         G += [("ret", c, (home,)) for c in _chunks(srt(a for h in R for a, x in h["ret_out"] if x == home))]
         G += [("out", (home,), c) for c in _chunks(srt(a for h in O for x, a in h["out_in"] if x == home))]
     G += [("out", c, (C.DEST,)) for c in _chunks(srt(a for h in O for a in h["out_out"]))]
+    from .routes import hops
+    for s_, hp in hops(sub, hubs).items():   # Stadt X ⇄ Zweitziel (z. B. Mallorca)
+        G += [("hop", c, (s_,)) for c in _chunks(srt(hp["to"]))]
+        G += [("hop", (s_,), c) for c in _chunks(srt(hp["from"]))]
     return G
 
 

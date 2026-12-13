@@ -33,7 +33,7 @@ REGIONS = [  # Reihenfolge = Anzeige
 
 def _subset(data):
     """Nur die Strecken von/nach LPA, HAM, LBC behalten."""
-    keys = {C.HOME, C.DEST, *C.ALT_HOME}
+    keys = {C.HOME, C.DEST, *C.ALT_HOME, *C.HOPS}
     out = {k: {} for k in keys}
     inb = {k: {} for k in keys}
     for a, info in data.items():
@@ -51,7 +51,7 @@ def _subset(data):
     rel = keys | {x for k in keys for x in (*out[k], *inb[k])}
     ap = {a: {"n": data[a].get("name", a), "c": data[a].get("city_name", a), "cc": data[a].get("country_code", "")}
           for a in rel if a in data}
-    return {"fetched": int(time.time()), "out": out, "in": inb, "ap": ap}
+    return {"v": 2, "fetched": int(time.time()), "out": out, "in": inb, "ap": ap}
 
 
 def load(store: Path):
@@ -59,7 +59,7 @@ def load(store: Path):
     p = store / "meta" / "routes.json"
     if p.exists():
         sub = json.loads(p.read_text())
-        if time.time() - sub["fetched"] < C.ROUTES_MAX_AGE_D * 86400:
+        if sub.get("v") == 2 and set(C.HOPS) <= set(sub["out"]) and time.time() - sub["fetched"] < C.ROUTES_MAX_AGE_D * 86400:
             return sub
     try:
         sub = _subset(get_json(C.ROUTES_URL, timeout=120))
@@ -91,6 +91,16 @@ def region_of(cc, airports, city):
         if cc in ccs:
             return name
     return "Weitere"
+
+
+def hops(sub, hs):
+    """Flughafen-Paare Stopp-Stadt ⇄ Zweitziel (nur Nonstop laut Netz)."""
+    aps = {a for h in hs for a in h["airports"]}
+    res = {}
+    for s_ in C.HOPS:
+        res[s_] = {"to": sorted(a for a in aps if a != s_ and a in sub["in"].get(s_, {})),     # X → Zweitziel
+                   "from": sorted(a for a in aps if a != s_ and a in sub["out"].get(s_, {}))}  # Zweitziel → X
+    return res
 
 
 def hubs(sub):
