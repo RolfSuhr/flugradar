@@ -97,7 +97,8 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   .day{aspect-ratio:1/1.05;border:0;border-radius:7px;padding:2px 0 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;color:var(--ink);background:var(--h2);position:relative}
   .day small{font-size:10px;opacity:.75}.day b{font-size:12px;font-weight:600}
   .day.h0{background:var(--h0);color:#1d1600}.day.h1{background:var(--h1)}.day.h3{background:var(--h3)}.day.h4{background:var(--h4);color:light-dark(#fff,#0b1d2a)}
-  .day.na{background:none;border:1px dashed var(--line);cursor:default}.day.na b{display:none}
+  .day.na{background:none;border:1px dashed var(--line)}.day.na b{opacity:.5}
+  div.day.na{cursor:default}
   .day.hol::after{content:"";position:absolute;left:18%;right:18%;bottom:3px;height:3px;border-radius:2px;background:var(--sun)}
   .day.best{outline:2px solid var(--sun);outline-offset:-2px}
   .legend{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--mute);flex-wrap:wrap}
@@ -297,7 +298,7 @@ function renderStart(){
   $$('#calDir button').forEach(b=>b.classList.toggle('on',b.dataset.v===calDir));
   const ps=Object.values(days).map(v=>v[0]).filter(Boolean), q=ps.length?quantiles(ps):[0,0,0,0];
   const cls=p=>p==null?'na':p<=q[0]?'h0':p<=q[1]?'h1':p<=q[2]?'h2':p<=q[3]?'h3':'h4';
-  $('#calLegend').innerHTML=`günstig <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> teuer · <span style="display:inline-flex;align-items:center;gap:4px"><i style="background:var(--sun);height:3px;width:16px"></i>Schulferien/Feiertag</span>`;
+  $('#calLegend').innerHTML=`günstig <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> teuer · – kein Flug · ? noch offen · <span style="display:inline-flex;align-items:center;gap:4px"><i style="background:var(--sun);height:3px;width:16px"></i>Schulferien/Feiertag</span>`;
   const t0=pd(D.today); let html='';
   // günstigster Tag je Monat markieren
   for(let m=0;m<nMonths;m++){
@@ -309,7 +310,8 @@ function renderStart(){
     for(const k of keys){
       const v=days[k], p=v?.[0], past=k<=D.today, h=holOf(k);
       if(past){cells+=`<div class="day na" aria-hidden="true"><small>${+k.slice(8)}</small></div>`;continue}
-      cells+=`<button class="day ${cls(p)} ${h?'hol':''} ${p&&p===mmin?'best':''}" data-day="${k}" title="${esc(fDL(k)+(h?' · '+h:''))}" aria-label="${esc(fDL(k)+': '+(p?fP(p):'kein Preis'))}"><small>${+k.slice(8)}</small><b>${p?Math.round(p):'·'}</b></button>`;
+      const what=p?fP(p):v?'kein Nonstop-Flug':'noch nicht abgefragt';
+      cells+=`<button class="day ${cls(p)} ${h?'hol':''} ${p&&p===mmin?'best':''}" data-day="${k}" title="${esc(fDL(k)+' · '+what+(h?' · '+h:''))}" aria-label="${esc(fDL(k)+': '+what)}"><small>${+k.slice(8)}</small><b>${p?Math.round(p):v?'–':'?'}</b></button>`;
     }
     html+=`<div class="mon"><h3>${MNL[mo]} ${y}${mmin?` <span class="mini">ab ${fP(mmin)}</span>`:''}</h3><div class="dgrid">${cells}</div></div>`;
   }
