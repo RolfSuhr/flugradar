@@ -592,7 +592,7 @@ function renderInfo(){
     const yrs=[...new Set(dm.map(([t])=>t.slice(0,4)))].slice(-3),cols=['var(--h3)','var(--good)','var(--buy)'];
     const series=yrs.map((y,i)=>({c:cols[i+3-yrs.length]||'var(--good)',w:i===yrs.length-1?3:2,data:dm.filter(([t,v])=>t.startsWith(y)&&v.dep).map(([t,v])=>[+t.slice(5,7),v.dep])}));
     lineChart($('#demandChart'),series,{fy:v=>Math.round(v/1000)+' Tsd.',xt:[[1,'Jan'],[4,'Apr'],[7,'Jul'],[10,'Okt'],[12,'Dez']]});
-    $('#demandNote').textContent=`Linien: ${yrs.join(', ')} (kräftigste Linie = neuestes Jahr).`}
+    $('#demandNote').innerHTML=yrs.map((y,i)=>`<b style="color:${series[i].c}">${y}</b>`).join(' · ')+' · Monate mit hoher Nachfrage (Nov.–März) sind früh ausgebucht.'}
   const H=D.health;
   $('#stats').innerHTML=[[H.directDays,'Tage mit Direktpreis'],[H.legDays,'Tage auf Stopp-Strecken'],[D.hubs.length,'Zwischenstopp-Städte'],[H.day.ok,'Google-Abrufe (24 h)']].map(([v,l])=>`<div><b>${(v??0).toLocaleString('de-DE')}</b>${l}</div>`).join('');
   $('#health').innerHTML=`Letzter Lauf: ${H.last?esc(H.last.replace('T',' ').replace('Z',' UTC')):'–'}${H.stopped?` (beendet: ${esc(H.stopped)})`:''} · Ryanair (1× täglich): ${H.ryanair?`${H.ryanair.ok}/${H.ryanair.calls} Abrufe ok${H.ryanair.ok?'':' – gerade gesperrt, Google liefert Ryanair-Flüge trotzdem mit'}`:'–'} · Gesperrt/Fehler (24 h): ${H.day.blocked}/${H.day.fail}.`;

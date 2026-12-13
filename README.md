@@ -8,8 +8,10 @@ Beobachtet dauerhaft die Flugpreise Hamburg ⇄ Gran Canaria (nonstop) und Rück
 
 - **Überblick:** Preiskalender für Hin- und Rückflug (11 Monate), Schulferien Schleswig-Holstein mit Buchungs-Ampel, günstigste Reisen, beste Zwischenstopps.
 - **Fester Termin:** Alle Nonstop-Flüge an einem Tag, Preisverlauf, Nachbartage und eine Empfehlung: *Jetzt buchen / Guter Zeitpunkt / Beobachten / Abwarten*.
-- **Flexibel suchen:** Zeitraum + Nächte angeben → günstigste Kombinationen, auch mit Stopp auf dem Rück- oder Hinweg (inkl. Lübeck).
-- **Zwischenstopps:** Alle Städte mit Nonstop-Flügen von Gran Canaria und nach Hamburg/Lübeck im Vergleich, filterbar nach Region.
+- **Prognose „steigt oder fällt?“** je Abflugtag (nächste 14 Tage, Chance auf günstiger binnen 30 Tagen) – aus Tausenden echten Preisverläufen, mit Test an zurückgehaltenen Daten. Dazu die **Preisstufen** der Airlines (nächste Stufe, wenn die aktuelle ausverkauft ist) und Googles Einordnung „üblich/günstig/teuer“.
+- **Flexibel suchen:** Zeitraum + Nächte angeben → günstigste Kombinationen, auch mit Stopp auf dem Rück- oder Hinweg (inkl. Lübeck), Städteauswahl und Übersicht „Was kostet es wohin?“.
+- **Zwischenstopps:** Alle Städte mit Nonstop-Flügen von Gran Canaria und nach Hamburg/Lübeck im Vergleich, filterbar nach Region – auch **Stopp-Bereiche mit Zug/Fähre** (z. B. Sevilla → Zug → Málaga, Fähre nach Teneriffa, Zug von Kopenhagen/Frankfurt/Berlin nach Hamburg; Richtwerte in `radar/ground.py`).
+- **Vorjahre:** Passagierzahlen Hamburg → Gran Canaria je Monat (Eurostat); ab Dezember 2027 automatischer Vorjahresvergleich der Preise aus dem eigenen Archiv.
 
 ## Wie es funktioniert
 
@@ -18,6 +20,7 @@ Beobachtet dauerhaft die Flugpreise Hamburg ⇄ Gran Canaria (nonstop) und Rück
 - **Ryanair:** Tagespreise eines ganzen Monats je Strecke.
 - **Streckennetz:** [airline-route-data](https://github.com/Jonty/airline-route-data), wöchentlich.
 - **Schulferien:** [OpenHolidays API](https://openholidaysapi.org) (SH, HH, NI).
+- **Nachfrage:** [Eurostat avia_par_de](https://ec.europa.eu/eurostat/databrowser/view/avia_par_de/default/table) (Fluggäste je Monat und Strecke).
 - **Prognose** (`radar/predict.py`): lernt aus allen Tag-zu-Tag-Preisänderungen, wie Preise bis zum Abflug steigen oder fallen – getrennt für Ferien und normale Wochen. Bis genug Daten da sind, gilt eine vorsichtige Startannahme.
 - Nahe Termine werden täglich geprüft, ferne seltener (`FRESH` in `radar/config.py`).
 

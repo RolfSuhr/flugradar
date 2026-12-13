@@ -28,13 +28,14 @@ def _fetch(today):
     for reg in C.HOLIDAY_REGIONS:
         rows = get_json(API.format(kind="SchoolHolidays"), timeout=30, params={
             "countryIsoCode": "DE", "subdivisionCode": reg, "languageIsoCode": "DE", "validFrom": frm, "validTo": to})
-        seen = set()
-        for r in rows:  # Sonderregeln (z. B. Nordfriesische Inseln) überspringen, Dubletten raus
-            k = (_name(r), r["startDate"][:4])
-            if r.get("groups") or k in seen:
+        best = {}
+        for r in sorted(rows, key=lambda r: (r["startDate"], r["endDate"])):
+            if r.get("groups"):          # Sonderregeln (z. B. Inseln) überspringen
                 continue
-            seen.add(k)
-            out.append({"reg": reg, "name": _name(r), "from": r["startDate"], "to": r["endDate"], "type": "school"})
+            # Dubletten (Inseln: Sommer endet / Herbst beginnt eine Woche früher) → spätester Termin = Festland
+            best[(_name(r), r["endDate"][:4])] = r
+        out += [{"reg": reg, "name": _name(r), "from": r["startDate"], "to": r["endDate"], "type": "school"}
+                for r in best.values()]
     rows = get_json(API.format(kind="PublicHolidays"), timeout=30, params={
         "countryIsoCode": "DE", "subdivisionCode": "DE-SH", "languageIsoCode": "DE", "validFrom": frm, "validTo": to})
     out += [{"reg": "DE", "name": _name(r), "from": r["startDate"], "to": r["endDate"], "type": "public"} for r in rows]
@@ -45,14 +46,14 @@ def load(store: Path, today: date):
     p = Path(store) / "meta" / "holidays.json"
     if p.exists():
         h = json.loads(p.read_text())
-        if h.get("v") == 2 and time.time() - h["fetched"] < 7 * 86400:
+        if h.get("v") == 3 and time.time() - h["fetched"] < 7 * 86400:
             return h["items"]
     try:
         items = _fetch(today)
         if not any(i["reg"] == "DE-SH" for i in items):
             raise ValueError("keine SH-Ferien geliefert")
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps({"v": 2, "fetched": int(time.time()), "items": items}, ensure_ascii=False))
+        p.write_text(json.dumps({"v": 3, "fetched": int(time.time()), "items": items}, ensure_ascii=False))
         return items
     except Exception as e:
         print(f"[holidays] {e}")
