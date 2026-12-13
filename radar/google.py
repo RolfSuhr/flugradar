@@ -32,8 +32,22 @@ def url(o, d, day):
     return page_url(build_tfs(filters(o, d, day)), C.CUR, C.LANG, C.GL)
 
 
+def _insights(inner):
+    """Googles Preis-Einschätzung inkl. Preisverlauf der letzten ~60 Tage (nur Einzelstrecken sinnvoll)."""
+    try:
+        x = inner[5]
+        if not (isinstance(x, list) and len(x) > 10):
+            return None
+        num = lambda v: v[1] if isinstance(v, list) and len(v) > 1 and isinstance(v[1], (int, float)) else None
+        pts = x[10][0] if isinstance(x[10], list) and x[10] and isinstance(x[10][0], list) else []
+        hist = [[int(t), float(v)] for t, v in pts if isinstance(t, (int, float)) and isinstance(v, (int, float))]
+        return {"lvl": x[0] if isinstance(x[0], int) else None, "v": [num(x[i]) for i in range(1, 6)], "hist": hist}
+    except Exception:
+        return None
+
+
 def fetch(o, d, day, raw=False):
-    """→ Liste Nonstop-Flüge [{o,d,p,al,an,fn,dep,arr,dur,cur}]; leere Liste = kein Flug."""
+    """→ (Nonstop-Flüge [{o,d,p,al,an,fn,dep,arr,dur,cur}], Einschätzung|None); leere Liste = kein Flug."""
     inner = fetch_payload(get_client(), url(o, d, day))
     if inner is None:
         raise Blocked("Seite ohne ds:1-Daten")
@@ -63,4 +77,5 @@ def fetch(o, d, day, raw=False):
         if k not in best or fl["p"] < best[k]["p"]:
             best[k] = fl
     out = sorted(best.values(), key=lambda x: x["p"])
-    return (out, inner) if raw else out
+    ins = _insights(inner) if len(o) == 1 and len(d) == 1 else None
+    return (out, ins, inner) if raw else (out, ins)

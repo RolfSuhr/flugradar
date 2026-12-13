@@ -41,6 +41,10 @@ class State:
         e = self.px.setdefault(f"{o}-{d}|{day}", {})
         e["g"] = [ts, [[f["p"], f["al"], f["fn"], f["dep"], f["arr"], f["dur"], f["an"]] for f in flights[:8]]]
 
+    def put_insight(self, ts, o, d, day, ins):
+        """Google-Einschätzung: [ts, stufe, aktuell, v2, v3, v4, v5] (Rohwerte)."""
+        self.px.setdefault(f"{o}-{d}|{day}", {})["i"] = [ts, ins.get("lvl"), *ins.get("v", [])]
+
     def put_ryanair(self, ts, o, d, day, fare):
         e = self.px.setdefault(f"{o}-{d}|{day}", {})
         e["r"] = [ts, None] if fare is None else [ts, [fare["p"], fare["dep"], fare["arr"], fare["fn"]]]

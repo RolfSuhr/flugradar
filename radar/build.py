@@ -1,13 +1,209 @@
-"""Vorläufig: Lauf-Zusammenfassung als Seite (wird durch den echten Bau ersetzt)."""
-import argparse, json, shutil
+"""Webseite bauen: aktuelle Preise, Prognose, Zwischenstopps, Datenstand → _site/."""
+import argparse, json, shutil, statistics
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from .store import read_runs
+from zoneinfo import ZoneInfo
+from . import config as C, holidays, predict, routes
+from .store import State, read_runs
+
+AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
+    "DE": "Condor", "EW": "Eurowings", "DI": "Marabu", "FR": "Ryanair", "RK": "Ryanair UK", "EI": "Aer Lingus",
+    "NT": "Binter", "VY": "Vueling", "IB": "Iberia", "I2": "Iberia Express", "UX": "Air Europa", "TP": "TAP",
+    "U2": "easyJet", "EC": "easyJet", "DS": "easyJet", "W6": "Wizz Air", "W4": "Wizz Air", "HV": "Transavia",
+    "TO": "Transavia", "X3": "TUIfly", "OR": "TUI fly NL", "TB": "TUI fly BE", "BA": "British Airways",
+    "LS": "Jet2", "SK": "SAS", "DY": "Norwegian", "D8": "Norwegian", "AY": "Finnair", "KL": "KLM",
+    "AF": "Air France", "LH": "Lufthansa", "4Y": "Discover", "OS": "Austrian", "LX": "Swiss", "WK": "Edelweiss",
+    "LG": "Luxair", "SN": "Brussels Airlines", "NO": "Neos", "BT": "airBaltic", "QS": "Smartwings",
+    "AZ": "ITA Airways", "V7": "Volotea", "PM": "Canaryfly", "XQ": "SunExpress", "WF": "Widerøe",
+    "XC": "Corendon", "2W": "World2Fly", "EN": "Air Dolomiti", "VL": "Lufthansa City", "2L": "Helvetic",
+}
+
+
+def _merged(e):
+    """Google-Flüge + ggf. neuere Ryanair-Tagespreise → (flüge, zeitstempel)."""
+    tg, gl = (e.get("g") or [None, []])
+    fl = [list(x) for x in (gl or [])]
+    r = e.get("r")
+    if r and (tg is None or r[0] > tg or not any(x[1] == "FR" for x in fl)):
+        fl = [x for x in fl if x[1] != "FR"]
+        if r[1]:
+            p, dep, arr, fn = r[1]
+            fl.append([p, "FR", fn or "FR", dep, arr, 0, "Ryanair"])
+    ts = max(t for t in (tg, r[0] if r else None) if t) if (tg or r) else None
+    fl.sort(key=lambda x: x[0])
+    return fl, ts
+
+
+def _age_h(ts, now):
+    return round((now - datetime.strptime(ts, "%Y-%m-%dT%H:%MZ")).total_seconds() / 3600, 1)
+
+
+def _med(xs):
+    xs = [x for x in xs if x]
+    return statistics.median(xs) if xs else None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--store", default="store")
+    ap.add_argument("--out", default="_site")
+    a = ap.parse_args()
+    store, out = Path(a.store), Path(a.out)
+    (out / "data" / "hist").mkdir(parents=True, exist_ok=True)
+    today = datetime.now(ZoneInfo(C.TZ)).date()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    sub = routes.load(store)
+    hubs = routes.hubs(sub)
+    st = State(store)
+    hol = [h for h in holidays.load(store, today) if h["to"] >= today.isoformat()]
+    hdays = predict.holiday_days(hol)
+    direct = [f"{C.HOME}-{C.DEST}", f"{C.DEST}-{C.HOME}"]
+    curve = predict.fit({r: st.hist.get(r, {}) for r in direct}, hdays)
+
+    # Aktuelle Preise je Strecke und Tag
+    cur, names = {}, {}
+    for key, e in st.px.items():
+        route, day = key.split("|")
+        if day <= today.isoformat():
+            continue
+        fl, ts = _merged(e)
+        if ts is None:
+            continue
+        for x in fl:
+            names.setdefault(x[1], AL.get(x[1]) or x[6] or x[1])
+        cur.setdefault(route, {})[day] = [fl[0][0] if fl else None, _age_h(ts, now), [x[:6] for x in fl]]
+
+    # Direktflüge mit Ampel
+    D = {}
+    for r in direct:
+        days = cur.get(r, {})
+        D[r] = {}
+        for day, (p, age, fl) in sorted(days.items()):
+            adv = None
+            if p:
+                d0 = date.fromisoformat(day)
+                nb = _med([days.get((d0 + timedelta(days=k)).isoformat(), [None])[0] for k in range(-10, 11) if k])
+                adv = predict.advise(day, today, p, st.hist.get(r, {}).get(day, {}), curve, nb, hdays)
+            gi = (st.px.get(f"{r}|{day}") or {}).get("i")
+            D[r][day] = [p, age, fl[:6], adv, gi[1:] if gi else None]
+
+    # Zwischenstopp-Strecken (nur das Nötigste)
+    legs = {r: {day: [v[0], v[1], [x[:5] for x in v[2][:2]]] for day, v in days.items()}
+            for r, days in cur.items() if r not in direct}
+
+    # Preisverlauf je Abflugmonat (wird bei Bedarf nachgeladen)
+    for r in direct:
+        by_m = {}
+        for day, obs in st.hist.get(r, {}).items():
+            if day > today.isoformat():
+                by_m.setdefault(day[:7], {})[day] = sorted([int(k), v] for k, v in obs.items())
+        for m, v in by_m.items():
+            (out / "data" / "hist" / f"{r}-{m}.json").write_text(json.dumps(v, separators=(",", ":")))
+
+    ins = _insights(D, legs, hubs, hol, today)
+    runs = read_runs(store, 40)
+    core = {
+        "generated": now.strftime("%Y-%m-%dT%H:%MZ"), "today": today.isoformat(),
+        "home": C.HOME, "alt": C.ALT_HOME, "dest": C.DEST, "nights": C.NIGHTS,
+        "horizon": {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT},
+        "airports": {k: v for k, v in sub["ap"].items()}, "airlines": names, "hubs": hubs, "holidays": hol,
+        "direct": D, "insights": ins, "health": _health(runs, D, legs, now),
+        "curve": {"normal": [round(x, 4) for x in curve["f"]["normal"][:C.H_DIRECT + 1]],
+                  "holiday": [round(x, 4) for x in curve["f"]["holiday"][:C.H_DIRECT + 1]],
+                  "prior_normal": [round(x, 4) for x in curve["prior"]["normal"][:C.H_DIRECT + 1]],
+                  "prior_holiday": [round(x, 4) for x in curve["prior"]["holiday"][:C.H_DIRECT + 1]],
+                  "learn": curve["learn"], "pairs": curve["pairs"]},
+    }
+    (out / "data" / "core.json").write_text(json.dumps(core, ensure_ascii=False, separators=(",", ":")))
+    (out / "data" / "legs.json").write_text(json.dumps(legs, separators=(",", ":")))
+    site = Path(__file__).parent.parent / "site"
+    for f in site.iterdir():
+        if f.is_file():
+            shutil.copy(f, out / f.name)
+    print(f"[build] direkt: {sum(len(v) for v in D.values())} Tage, Strecken: {len(legs)}, "
+          f"Lernpaare: {curve['pairs']}, Lernstand: {curve['learn']}")
+
+
+def _health(runs, D, legs, now):
+    last = runs[-1] if runs else {}
+    ok_runs = [r for r in runs if r.get("ok")]
+    day_runs = [r for r in runs if r.get("ts", "") >= (now - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%MZ")]
+    return {
+        "last": last.get("ts"), "lastOk": ok_runs[-1]["ts"] if ok_runs else None,
+        "stopped": last.get("stopped", ""), "errors": last.get("errors", [])[:3],
+        "day": {k: sum(r.get(k, 0) for r in day_runs) for k in ("ok", "blocked", "fail")},
+        "ryanair": last.get("ryanair"), "runs": len(runs),
+        "directDays": sum(1 for r in D.values() for v in r.values() if v[0]),
+        "legDays": sum(1 for r in legs.values() for v in r.values() if v[0]),
+    }
+
+
+def _insights(D, legs, hubs, hol, today):
+    """Vorberechnete Highlights für die Startseite."""
+    out_r, ret_r = f"{C.HOME}-{C.DEST}", f"{C.DEST}-{C.HOME}"
+    t = today.isoformat()
+    lim = lambda n: (today + timedelta(days=n)).isoformat()
+    price = lambda r, d: (D.get(r, {}).get(d) or [None])[0]
+    cheap = {r: sorted([(v[0], d) for d, v in D[r].items() if v[0] and d <= lim(60)])[:5] for r in D}
+    wd = {}
+    for r in D:
+        acc = [[] for _ in range(7)]
+        for d, v in D[r].items():
+            if v[0] and d <= lim(120):
+                acc[date.fromisoformat(d).weekday()].append(v[0])
+        wd[r] = [round(statistics.mean(x), 2) if x else None for x in acc]
+    months = {r: {} for r in D}
+    for r in D:
+        for d, v in D[r].items():
+            if v[0]:
+                months[r].setdefault(d[:7], []).append(v[0])
+        months[r] = {m: [round(min(x), 2), round(statistics.median(x), 2), len(x)] for m, x in sorted(months[r].items())}
+    # Rundreisen direkt (7/10/14 Nächte)
+    trips = {}
+    for n in (7, 10, 14):
+        res = []
+        for d, v in D.get(out_r, {}).items():
+            back = (date.fromisoformat(d) + timedelta(days=n)).isoformat()
+            if v[0] and price(ret_r, back) and d <= lim(180):
+                res.append((round(v[0] + price(ret_r, back), 2), d, back))
+        trips[n] = sorted(res)[:5]
+    # Ferienfenster (Schulferien SH)
+    wins = []
+    for h in hol:
+        if h["reg"] != "DE-SH" or h["type"] != "school" or h["from"] > lim(C.H_DIRECT):
+            continue
+        f0, t0 = date.fromisoformat(h["from"]), date.fromisoformat(h["to"])
+        o = [(D[out_r][d][0], d) for d in ((f0 + timedelta(days=k)).isoformat() for k in range(-2, 4))
+             if d > t and (D.get(out_r, {}).get(d) or [None])[0]]
+        b = [(D[ret_r][d][0], d) for d in ((t0 + timedelta(days=k)).isoformat() for k in range(-3, 3))
+             if d > t and (D.get(ret_r, {}).get(d) or [None])[0]]
+        bo, bb = (min(o) if o else None), (min(b) if b else None)
+        wins.append({"name": h["name"], "from": h["from"], "to": h["to"],
+                     "out": [bo[0], bo[1], D[out_r][bo[1]][3]] if bo else None,
+                     "ret": [bb[0], bb[1], D[ret_r][bb[1]][3]] if bb else None})
+    # Beste Zwischenstopps (Rückweg)
+    stops = []
+    for h in hubs:
+        if not h["ret"]:
+            continue
+        best = None
+        for a in h["ret_in"]:
+            for d, v in legs.get(f"{C.DEST}-{a}", {}).items():
+                if not v[0] or d > lim(C.H_RET):
+                    continue
+                for n in range(C.NIGHTS[0], C.NIGHTS[1] + 1):
+                    d2 = (date.fromisoformat(d) + timedelta(days=n)).isoformat()
+                    for b, home in h["ret_out"]:
+                        w = legs.get(f"{b}-{home}", {}).get(d2)
+                        if w and w[0]:
+                            tot = round(v[0] + w[0], 2)
+                            if not best or tot < best[0]:
+                                best = [tot, d, a, d2, b, home, v[0], w[0], price(ret_r, d)]
+        if best:
+            stops.append({"hub": h["id"], "region": h["region"], "best": best})
+    stops.sort(key=lambda x: x["best"][0])
+    return {"cheap": cheap, "weekday": wd, "months": months, "trips": trips, "windows": wins, "stops": stops[:12]}
+
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--store"); ap.add_argument("--out")
-    a = ap.parse_args(); out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    runs = read_runs(Path(a.store), 5)
-    (out / "index.html").write_text("<!DOCTYPE html><html lang=de><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-        "<meta name=robots content=noindex><title>Flugradar Gran Canaria</title><body style='font:17px system-ui;background:#0e4a6e;color:#fff;padding:30px'>"
-        "<h1>Flugradar Gran Canaria</h1><p>Der Radar wird gerade eingerichtet und sammelt die ersten Preise.</p></body></html>")
-    (out / "runs.json").write_text(json.dumps(runs, ensure_ascii=False, indent=1))
+    main()

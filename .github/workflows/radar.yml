@@ -21,6 +21,7 @@ on:
 permissions:
   contents: write
   pages: write
+  id-token: write
 
 concurrency:
   group: flugradar
@@ -60,18 +61,6 @@ jobs:
       - name: Webseite bauen
         run: python -m radar.build --store store --out _site
 
-      - name: Webseite veröffentlichen (Branch gh-pages)
-        run: |
-          cd _site && touch .nojekyll && git init -q -b gh-pages && git add -A
-          git -c user.name="flugradar-bot" -c user.email="flugradar-bot@users.noreply.github.com" commit -qm "Seite $(date -u +%FT%H:%MZ)"
-          git push -q -f "$REMOTE" gh-pages
-
-      - name: Pages-Build anstoßen
-        continue-on-error: true
-        run: |
-          gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
-          mkdir -p store/meta && gh api "repos/${{ github.repository }}/pages" > store/meta/pages.json || true
-
       - name: Daten sichern (ein Commit, ersetzt den alten)
         if: always()
         run: |
@@ -81,3 +70,17 @@ jobs:
           cd store && git init -q -b data && git add -A
           git -c user.name="flugradar-bot" -c user.email="flugradar-bot@users.noreply.github.com" commit -qm "Daten $(date -u +%FT%H:%MZ)"
           git push -q -f "$REMOTE" data
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: radar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

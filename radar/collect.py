@@ -15,11 +15,11 @@ def _google(q, st, rows, ts, today, stats, workers, max_sec):
     def job(item):
         kind, o, d, day = item
         try:
-            return item, "ok", google.fetch(o, d, day), ""
+            return item, "ok", *google.fetch(o, d, day), ""
         except google.Blocked as e:
-            return item, "blocked", None, str(e)
+            return item, "blocked", None, None, str(e)
         except Exception as e:
-            return item, "fail", None, f"{type(e).__name__}: {e}"[:300]
+            return item, "fail", None, None, f"{type(e).__name__}: {e}"[:300]
 
     def stop():
         bad = stats["blocked"] + stats["fail"]
@@ -45,7 +45,7 @@ def _google(q, st, rows, ts, today, stats, workers, max_sec):
             done, _ = wait(busy, return_when=FIRST_COMPLETED)
             for fut in done:
                 busy.pop(fut)
-                (kind, o, d, day), status, fl, err = fut.result()
+                (kind, o, d, day), status, fl, ins, err = fut.result()
                 stats[status] += 1
                 if err and len(stats["errors"]) < 8:
                     stats["errors"].append(f"{'+'.join(o)}>{'+'.join(d)} {day}: {err}")
@@ -59,6 +59,15 @@ def _google(q, st, rows, ts, today, stats, workers, max_sec):
                                      "al": f[0]["al"] if f else "", "n": len(f)})
                         if kind == "direct" and f:
                             st.add_hist(f"{a}-{b}", day, today.isoformat(), f[0]["p"])
+                if ins:  # Googles Preisverlauf nachtragen (Tagesminimum je Abruftag)
+                    a, b = o[0], d[0]
+                    st.put_insight(ts, a, b, day, ins)
+                    if kind == "direct":
+                        for t, v in ins["hist"]:
+                            od = datetime.fromtimestamp(t / 1000, ZoneInfo(C.TZ)).date().isoformat()
+                            if od < day:
+                                st.add_hist(f"{a}-{b}", day, od, v)
+                        stats["hist_pts"] = stats.get("hist_pts", 0) + len(ins["hist"])
 
 
 def _ryanair_legs(hubs, sub):
@@ -93,7 +102,7 @@ def _ryanair(hubs, sub, st, rows, ts, today, stats, max_sec):
 def _debug(store, today):
     """Eine Rohseite sichern, um Googles Datenformat zu prüfen."""
     day = (today + timedelta(days=60)).isoformat()
-    fl, inner = google.fetch((C.HOME,), (C.DEST,), day, raw=True)
+    fl, ins, inner = google.fetch((C.HOME,), (C.DEST,), day, raw=True)
     p = Path(store) / "debug"
     p.mkdir(parents=True, exist_ok=True)
     (p / "payload.json").write_text(json.dumps(inner, ensure_ascii=False, default=str))
