@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b3a57">
 <title>Flugradar Gran Canaria</title>
+<meta name="build" content="__BUILD__">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23123d5c'/%3E%3Ccircle cx='16' cy='13' r='6' fill='%23f39a2b'/%3E%3Cpath d='M4 21c4-2 8 2 12 0s8-2 12 0v3c-4-2-8 2-12 0s-8-2-12 0z' fill='%238fc3e0'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -473,13 +474,14 @@ function links(o,d,day,pax,fr){
   return `<div class="links"><a href="${gLink([o],[d],day,pax)}" target="_blank" rel="noopener">Google Flights ↗</a><a href="${skyLink(o,d,day,pax)}" target="_blank" rel="noopener">Skyscanner ↗</a>${fr?`<a href="${frLink(o,d,day,pax)}" target="_blank" rel="noopener">Ryanair ↗</a>`:''}</div>`;
 }
 
+const NC={cache:'no-cache'};   // Daten immer beim Server nachfragen (sonst passt alte Datei nicht zur neuen Seite)
 let D=null, LEGS=null, legsP=null, HOL=new Map(), HUB={}, HUBN={}, GN={}, view='start';
 const OUT=()=>`${D.home}-${D.dest}`, RET=()=>`${D.dest}-${D.home}`;
 const city=c=>c===D.dest?'Gran Canaria':c===D.home?'Hamburg':c==='LBC'?'Lübeck':(HUB[c]||D.airports[c]?.c||c);
 const al=c=>D.airlines[c]||c;
 const sig=a=>a&&SIG[a.s]?`<span class="pill ${SIG[a.s][1]}">${SIG[a.s][0]}</span>`:'';
 const holOf=day=>HOL.get(day);
-function getLegs(){return legsP??=fetch('data/legs.json').then(r=>r.json()).then(j=>LEGS=j).catch(()=>{legsP=null;return LEGS={}})}
+function getLegs(){return legsP??=fetch('data/legs.json',NC).then(r=>r.json()).then(j=>LEGS=j).catch(()=>{legsP=null;return LEGS={}})}
 
 // ---------- Überblick ----------
 let calDir=store.get('calDir','out'), nMonths=6;
@@ -531,7 +533,7 @@ $('#moreMonths').addEventListener('click',()=>{nMonths+=6;renderStart()});
 
 // ---------- Fester Termin ----------
 const paxOpts=sel=>{sel.innerHTML=[1,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n}</option>`).join('')};
-async function histFor(r,day){try{const j=await fetch(`data/hist/${r}-${day.slice(0,7)}.json`).then(x=>x.ok?x.json():{});return j[day]||[]}catch(e){return[]}}
+async function histFor(r,day){try{const j=await fetch(`data/hist/${r}-${day.slice(0,7)}.json`,NC).then(x=>x.ok?x.json():{});return j[day]||[]}catch(e){return[]}}
 function lineChart(svg,pts,opt={}){
   const W=svg.clientWidth||600,H=svg.clientHeight||170,P={l:44,r:10,t:10,b:24};
   if(!pts.length){svg.innerHTML=`<text x="${P.l}" y="${H/2}" fill="currentColor" font-size="13" opacity=".6">${esc(opt.empty||'Noch kein Verlauf – entsteht mit jedem Abruf.')}</text>`;return}
@@ -740,7 +742,7 @@ function conn(E,A,B,day,ready,arrAp,ground){
 }
 // ---------- Unterkünfte: Daten + Kostenmodell ----------
 let ST=null,stP=null;
-function getStays(){return stP??=fetch('data/stays.json').then(r=>r.ok?r.json():{c:{}}).then(j=>ST=j).catch(()=>{stP=null;return ST={c:{}}})}
+function getStays(){return stP??=fetch('data/stays.json',NC).then(r=>r.ok?r.json():{c:{}}).then(j=>ST=j).catch(()=>{stP=null;return ST={c:{}}})}
 const CAT={h:'Hostel',o:'Hotel',a:'Ferienwohnung'};
 const gHotel=t=>`https://www.google.com/travel/hotels/entity/${encodeURIComponent(t)}?hl=de&gl=de&curr=EUR`;
 const sQ=c=>ST?.c?.[c]?.q||c;
@@ -973,7 +975,7 @@ function lmF(a,day){const r=lmDir==='home'?`${D.dest}-${a}`:`${a}-${D.dest}`,v=(
   if(!v||!v[0])return null;const f=(v[2]||[])[0]||[];return {p:v[0],age:v[1],al:f[1],dep:f[3],arr:f[4]}}
 async function renderLM(){
   $$('#lmDir button').forEach(b=>b.classList.toggle('on',b.dataset.v===lmDir));
-  const aps=D.lm?.aps||[];if(!lmAp.size)aps.forEach(a=>lmAp.add(a));
+  const aps=D.lm?.aps||Object.keys(LMN);if(!lmAp.size)aps.forEach(a=>lmAp.add(a));
   $('#lmAps').innerHTML=aps.map(a=>`<button type="button" data-a="${a}" class="${lmAp.has(a)?'on':''}">${esc(LMN[a]||a)}</button>`).join('');
   $('#lmBest').innerHTML='<p class="mini">Lade …</p>';await getLegs();
   const n=+$('#lmDays').value||14,pax=+$('#lmPax').value||1,dt=$('#lmDT').checked;store.set('lm',{n,pax,dt});
@@ -1119,8 +1121,12 @@ function route(){
 }
 addEventListener('hashchange',route);
 
-fetch('data/core.json').then(r=>r.json()).then(j=>{
+fetch('data/core.json',NC).then(r=>r.json()).then(j=>{
   D=j;
+  // Seite älter als die Daten (Browser hat eine alte Fassung gespeichert) → einmal frisch laden
+  const pb=document.querySelector('meta[name=build]')?.content;
+  if(pb&&pb!=='__BUILD__'&&D.generated&&pb<D.generated&&sessionStorage.getItem('rl')!==D.generated){
+    sessionStorage.setItem('rl',D.generated);location.replace(location.pathname+'?v='+encodeURIComponent(D.generated)+location.hash);return}
   for(const h of D.hubs){HUBN[h.name]=h;for(const a of h.airports)HUB[a]=h.name}
   for(const [a,b,mode,min,lo,hi,url] of D.ground||[]){(GN[a]??=[]).push({to:b,mode,min,lo,hi,url});(GN[b]??=[]).push({to:a,mode,min,lo,hi,url})}
   for(const h of [...D.holidays].sort((x,y)=>(x.reg==='DE-SH'?0:1)-(y.reg==='DE-SH'?0:1))){let d=h.from;while(d<=h.to){if(!HOL.has(d))HOL.set(d,`${h.name}${h.reg&&h.reg!=='DE'&&h.reg!=='DE-SH'?' ('+h.reg.slice(3)+')':''}`);d=add(d,1)}}

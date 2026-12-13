@@ -147,6 +147,8 @@ def main():
     for f in site.iterdir():
         if f.is_file():
             shutil.copy(f, out / f.name)
+    page = out / "index.html"   # Bauzeit in die Seite: so erkennt sie, wenn der Browser eine alte Fassung zwischengespeichert hat
+    page.write_text(page.read_text().replace("__BUILD__", now.strftime("%Y-%m-%dT%H:%MZ")))
     print(f"[build] direkt: {sum(len(v) for v in D.values())} Tage, Strecken: {len(legs)}, "
           f"Lernpaare: {curve['pairs']}, Lernstand: {curve['learn']}")
 
