@@ -3,7 +3,7 @@ import argparse, json, shutil, statistics
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from . import config as C, holidays, predict, routes
+from . import config as C, eurostat, ground, holidays, predict, routes
 from .store import State, read_runs
 
 AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
@@ -58,7 +58,12 @@ def main():
     hol = [h for h in holidays.load(store, today) if h["to"] >= today.isoformat()]
     hdays = predict.holiday_days(hol)
     direct = [f"{C.HOME}-{C.DEST}", f"{C.DEST}-{C.HOME}"]
-    curve = predict.fit({r: st.hist.get(r, {}) for r in direct}, hdays)
+    dhist = {r: st.hist.get(r, {}) for r in direct}
+    curve = predict.fit(dhist, hdays)
+    # Typischer Preis je Abflugtag (Google) → Prognose-Modell + Test an zurückgehaltenen Tagen
+    typ = {tuple(k.split("|")): e["i"][3] for k, e in st.px.items() if e.get("i") and e["i"][3]}
+    tab = predict.train(dhist, typ, hdays)
+    bt = predict.backtest(dhist, typ, hdays)
 
     # Aktuelle Preise je Strecke und Tag
     cur, names = {}, {}
@@ -73,6 +78,13 @@ def main():
             names.setdefault(x[1], AL.get(x[1]) or x[6] or x[1])
         cur.setdefault(route, {})[day] = [fl[0][0] if fl else None, _age_h(ts, now), [x[:6] for x in fl]]
 
+    # Preisstufen: gespeicherte + alle aktuell sichtbaren Preise je Airline
+    lad = {r: {al: dict(v) for al, v in st.ladder.get(r, {}).items()} for r in direct}
+    for r in direct:
+        for day, (p, age, fl) in cur.get(r, {}).items():
+            for x in fl:
+                k = str(int(round(x[0])))
+                lad[r].setdefault(x[1], {})[k] = lad[r].setdefault(x[1], {}).get(k, 0) + 1
     # Direktflüge mit Ampel
     D = {}
     for r in direct:
@@ -85,7 +97,11 @@ def main():
             if p:
                 d0 = date.fromisoformat(day)
                 nb = _med([days.get((d0 + timedelta(days=k)).isoformat(), [None])[0] for k in range(-10, 11) if k])
-                adv = predict.advise(day, today, p, st.hist.get(r, {}).get(day, {}), curve, nb, hdays, gi)
+                ser = dhist[r].get(day, {})
+                fc = predict.forecast(tab, predict.feature_key(r, day, today, p, ser, typ, hdays))
+                adv = predict.advise(day, today, p, ser, curve, nb, hdays, gi, fc)
+                adv["next"] = _next_step(lad[r], fl)
+                adv["yoy"] = _yoy(dhist[r], d0, today)
             D[r][day] = [p, age, fl[:6], adv, gi]
 
     # Zwischenstopp-Strecken (nur das Nötigste)
@@ -109,6 +125,11 @@ def main():
         "horizon": {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT},
         "airports": {k: v for k, v in sub["ap"].items()}, "airlines": names, "hubs": hubs, "holidays": hol,
         "direct": D, "insights": ins, "health": _health(runs, D, legs, now),
+        "ground": [list(x) for x in ground.LINKS],
+        "model": {"backtest": bt, "cases": (tab.get(()) or [0])[0], "h": predict.H,
+                  "ladder": {r: {al: sorted(int(k) for k, n in v.items() if n >= 2)
+                                 for al, v in lad[r].items()} for r in direct}},
+        "demand": eurostat.load(store),
         "curve": {"normal": [round(x, 4) for x in curve["f"]["normal"][:C.H_DIRECT + 1]],
                   "holiday": [round(x, 4) for x in curve["f"]["holiday"][:C.H_DIRECT + 1]],
                   "prior_normal": [round(x, 4) for x in curve["prior"]["normal"][:C.H_DIRECT + 1]],
@@ -123,6 +144,26 @@ def main():
             shutil.copy(f, out / f.name)
     print(f"[build] direkt: {sum(len(v) for v in D.values())} Tage, Strecken: {len(legs)}, "
           f"Lernpaare: {curve['pairs']}, Lernstand: {curve['learn']}")
+
+
+def _next_step(lad, fl):
+    """Nächste Tarifstufe der günstigsten Airline (aus allen bisher gesehenen Preisen)."""
+    if not fl:
+        return None
+    p, al = fl[0][0], fl[0][1]
+    up = sorted(int(k) for k, n in lad.get(al, {}).items() if int(k) > p * 1.02)
+    return [al, up[0]] if up else None
+
+
+def _yoy(series, d0, today):
+    """Vorjahr: gleicher Wochentag 52 Wochen früher, Preis bei gleichem Vorlauf + Tiefstpreis."""
+    prev = series.get((d0 - timedelta(days=364)).isoformat())
+    if not prev:
+        return None
+    same = (today - timedelta(days=364)).strftime("%Y%m%d")
+    vals = sorted(prev.items())
+    at = next((v for k, v in reversed(vals) if k <= same), None)
+    return {"at": at, "low": min(v for _, v in vals), "last": vals[-1][1]}
 
 
 def _health(runs, D, legs, now):

@@ -2,6 +2,7 @@
 import json, time
 from pathlib import Path
 from . import config as C
+from .ground import DEST_CITY, HOME_CITY, LINKS
 from .net import get_json
 
 # Mehrere Flughäfen = eine Stadt (Ankunft und Abflug dürfen verschieden sein)
@@ -19,7 +20,7 @@ DE_NAME = {
     "Munich": "München", "Dusseldorf": "Düsseldorf", "Nuremberg": "Nürnberg", "Cologne": "Köln",
     "Puerto del Rosario": "Fuerteventura", "Santa Cruz De La Palma": "La Palma", "Arrecife": "Lanzarote",
     "Jerez De La Frontera": "Jerez", "Bucharest": "Bukarest", "Seville": "Sevilla", "Athens": "Athen",
-    "Palma de Mallorca": "Mallorca", "Ibiza": "Ibiza", "Brussels": "Brüssel",
+    "Palma de Mallorca": "Mallorca", "Ibiza": "Ibiza", "Brussels": "Brüssel", "Hanover": "Hannover",
 }
 CANARY = {"ACE", "FUE", "TFS", "TFN", "SPC", "VDE", "GMZ"}
 REGIONS = [  # Reihenfolge = Anzeige
@@ -93,31 +94,49 @@ def region_of(cc, airports, city):
 
 
 def hubs(sub):
-    """Zwischenstopp-Städte mit Hin- und Weiterflug (je Richtung)."""
+    """Zwischenstopp-Städte: Flüge von/nach Gran Canaria und Hamburg/Lübeck, plus Zug/Fähre (ground.py)."""
     out, inb, ap = sub["out"], sub["in"], sub["ap"]
     homes = [C.HOME, *C.ALT_HOME]
     skip = {C.DEST, *homes}
+    nb = {}
+    for a_, b_, *_ in LINKS:
+        nb.setdefault(a_, set()).add(b_)
+        nb.setdefault(b_, set()).add(a_)
     cities = {}
     for a in set(out[C.DEST]) | set(inb[C.DEST]):
         if a not in skip:
             cities.setdefault(city_of(a, ap), set()).add(a)
-    for h in homes:  # Flughäfen derselben Stadt, die nur Hamburg/Lübeck haben
+    for h in homes:  # Flughäfen, die nur Hamburg/Lübeck anfliegen (auch Städte, die man per Zug/Fähre erreicht)
         for a in set(out[h]) | set(inb[h]):
-            if a not in skip and city_of(a, ap) in cities:
-                cities[city_of(a, ap)].add(a)
-    res = []
+            c = city_of(a, ap)
+            if a not in skip and (c in cities or c in nb):
+                cities.setdefault(c, set()).add(a)
+    legs = {}
     for city, aps in cities.items():
         aps = sorted(aps)
-        h = {
-            "id": city, "name": city, "cc": ap.get(aps[0], {}).get("cc", ""), "airports": aps,
+        legs[city] = {
             "ret_in": [a for a in aps if a in out[C.DEST]],                        # LPA → X
             "ret_out": [[a, h_] for h_ in homes for a in aps if a in inb[h_]],     # X → Heim
             "out_in": [[h_, a] for h_ in homes for a in aps if a in out[h_]],      # Heim → X
             "out_out": [a for a in aps if a in inb[C.DEST]],                       # X → LPA
         }
+    near = lambda c: [y for y in nb.get(c, ()) if y in legs]
+    home_train = lambda c: HOME_CITY in nb.get(c, ())
+    ferry = lambda c: DEST_CITY in nb.get(c, ())
+    res = []
+    for city, L in legs.items():
+        aps = sorted(cities[city])
+        r_first = L["ret_in"] and (L["ret_out"] or home_train(city) or any(legs[y]["ret_out"] for y in near(city)))
+        r_last = L["ret_out"] and (L["ret_in"] or ferry(city) or any(legs[x]["ret_in"] for x in near(city)))
+        o_first = L["out_in"] and (L["out_out"] or ferry(city) or any(legs[y]["out_out"] for y in near(city)))
+        o_last = L["out_out"] and (L["out_in"] or home_train(city) or any(legs[x]["out_in"] for x in near(city)))
+        h = {"id": city, "name": city, "cc": ap.get(aps[0], {}).get("cc", ""), "airports": aps,
+             "ret_in": L["ret_in"] if r_first else [], "ret_out": L["ret_out"] if r_last else [],
+             "out_in": L["out_in"] if o_first else [], "out_out": L["out_out"] if o_last else [],
+             "train_home": home_train(city), "ferry": ferry(city), "near": sorted(near(city))}
         h["region"] = region_of(h["cc"], aps, city)
-        h["ret"] = bool(h["ret_in"] and h["ret_out"])
-        h["out"] = bool(h["out_in"] and h["out_out"])
+        h["ret"] = bool(h["ret_in"] or h["ret_out"])
+        h["out"] = bool(h["out_in"] or h["out_out"])
         if h["ret"] or h["out"]:
             h["carriers"] = {f"{o}-{d}": (out.get(o, {}).get(d) or inb.get(d, {}).get(o) or [])
                              for o, d in [(C.DEST, a) for a in h["ret_in"]] + [tuple(x) for x in h["ret_out"]]

@@ -30,12 +30,23 @@ class State:
         self.dir = Path(store) / "state"
         self.px = _rj(self.dir / "prices.json.gz", {}).get("px", {})
         self.hist = _rj(self.dir / "hist.json.gz", {})
+        self.ladder = _rj(self.dir / "ladder.json.gz", {})    # Preisstufen je Strecke/Airline: {preis: anzahl}
+        self.typ = _rj(self.dir / "typ.json.gz", {})     # Googles üblicher Preis je Strecke+Tag (bleibt fürs Lernen)
 
     def save(self, today: str):
         # Vergangene Tage aufräumen (Historie bleibt fürs Lernen)
         self.px = {k: v for k, v in self.px.items() if k.rsplit("|", 1)[1] >= today}
         _wj(self.dir / "prices.json.gz", {"v": 1, "px": self.px})
         _wj(self.dir / "hist.json.gz", self.hist)
+        _wj(self.dir / "ladder.json.gz", self.ladder)
+
+    def add_ladder(self, route, flights):
+        """Jeder gesehene Preis einer Airline = mögliche Tarifstufe."""
+        for f in flights:
+            lad = self.ladder.setdefault(route, {}).setdefault(f["al"], {})
+            k = str(int(round(f["p"])))
+            lad[k] = lad.get(k, 0) + 1
+        _wj(self.dir / "typ.json.gz", self.typ)
 
     def put_google(self, ts, o, d, day, flights):
         e = self.px.setdefault(f"{o}-{d}|{day}", {})
@@ -44,6 +55,9 @@ class State:
     def put_insight(self, ts, o, d, day, ins):
         """Google-Einschätzung: [ts, stufe, aktuell, v2, v3, v4, v5] (Rohwerte)."""
         self.px.setdefault(f"{o}-{d}|{day}", {})["i"] = [ts, ins.get("lvl"), *ins.get("v", [])]
+        v = ins.get("v") or []
+        if len(v) > 1 and v[1]:
+            self.typ.setdefault(f"{o}-{d}", {})[day] = v[1]
 
     def put_ryanair(self, ts, o, d, day, fare):
         e = self.px.setdefault(f"{o}-{d}|{day}", {})

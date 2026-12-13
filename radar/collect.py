@@ -4,7 +4,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from . import config as C, google, holidays, plan, routes, ryanair
+from . import config as C, eurostat, google, holidays, plan, routes, ryanair
 from .store import State, append_run, now_iso, read_runs, write_obs
 
 
@@ -59,6 +59,7 @@ def _google(q, st, rows, ts, today, stats, workers, max_sec):
                                      "al": f[0]["al"] if f else "", "n": len(f)})
                         if kind == "direct" and f:
                             st.add_hist(f"{a}-{b}", day, today.isoformat(), f[0]["p"])
+                            st.add_ladder(f"{a}-{b}", f)
                 if ins:  # Googles Preisverlauf nachtragen (Tagesminimum je Abruftag)
                     a, b = o[0], d[0]
                     st.put_insight(ts, a, b, day, ins)
@@ -148,6 +149,7 @@ def main():
         st.save(today.isoformat())
         write_obs(store, ts, rows)
         holidays.load(store, today)
+        eurostat.load(store)
         stats["secs"] = round(time.time() - t0)
         stats["rows"] = len(rows)
         append_run(store, stats)

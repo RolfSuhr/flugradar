@@ -85,7 +85,7 @@ def fit(hist, hdays):
 LEVEL = {1: "sehr günstig", 2: "günstig", 3: "üblich", 4: "eher teuer", 5: "teuer"}
 
 
-def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None):
+def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=None):
     """Ampel + Begründung für einen Abflugtag.
     series: {JJJJMMTT: preis}; gi: Googles Einschätzung [stufe, preis, typisch, diff, von, bis]."""
     L0 = (date.fromisoformat(dep) - today).days
@@ -109,31 +109,166 @@ def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None):
     conf = curve["learn"][g]
     lvl, typ, lo, hi = (gi[0], gi[2], gi[4], gi[5]) if gi and len(gi) >= 6 else (None, None, None, None)
     rng = f" ({lo:.0f}–{hi:.0f} €)" if lo and hi else ""
+    solid = lambda k: fc and fc["deps"] >= k
     if L0 <= 14:
         s, t = "buy", "Kurz vor Abflug: Preise steigen jetzt meist schnell."
     elif lvl == 1:
         s, t = "buy", f"Ungewöhnlich günstig – unter dem üblichen Preisbereich{rng}. Zuschlagen."
+    elif (solid(30) and fc["months"] >= 3 and fc["lower"] >= 0.6 and fc["save"] >= 0.1
+          and lvl not in (1, 2) and L0 > 21):     # nur mit breiter Datenbasis (mehrere Monate)
+        s, t = "wait", (f"In {fc['lower']:.0%} ähnlicher Preisverläufe wurde es binnen 30 Tagen noch günstiger "
+                        f"(im Schnitt −{fc['save']:.0%}). Abwarten und beobachten.")
     elif saving >= 0.08 and conf >= 0.35 and best_L >= 10:
         wd = (date.fromisoformat(dep) - timedelta(days=best_L)).isoformat()
         s, t = "wait", f"Laut gelernter Kurve oft rund {saving:.0%} günstiger um den {_dm(wd)}"
     elif lvl == 5 and L0 > 30:
         s, t = "watch", f"Gerade teuer – über dem üblichen Bereich{rng}. Beobachten oder anderen Tag nehmen."
-    elif n >= 3 and price > low * 1.1 and L0 > 30 and rise14 < 0.06:
-        s, t = "watch", f"Lag schon bei {low:.0f} € – gerade {price - low:.0f} € darüber. Beobachten."
-    elif rel >= 1.2 and L0 > 30:
-        s, t = "watch", "Teurer als die Tage drumherum – ausweichen oder beobachten."
+    elif rel >= 1.25 and L0 > 30:
+        s, t = "watch", "Die Tage drumherum sind deutlich günstiger – wenn möglich ausweichen, sonst beobachten."
+    elif solid(20) and fc["up"] >= 0.5:
+        s, t = "buy", f"Steigt wahrscheinlich: in {fc['up']:.0%} ähnlicher Fälle binnen 14 Tagen teurer."
     elif lvl == 2:
         s, t = "buy", f"Günstig: unter dem typischen Preis von rund {typ:.0f} €. Gute Gelegenheit."
     elif rise14 >= 0.05 or (by and by >= L0c - 14):
         s, t = "buy", f"Jetzt buchen: in den nächsten 2 Wochen typischerweise +{rise14:.0%}."
+    elif n >= 3 and price > low * 1.15 and solid(20) and fc["lower"] >= 0.4:
+        s, t = "watch", (f"War schon bei {low:.0f} €. In {fc['lower']:.0%} ähnlicher Fälle ging es "
+                         f"binnen 30 Tagen nochmal runter – beobachten.")
     else:
-        s, t = "good", "Guter Zeitpunkt – kein Preisrückgang zu erwarten."
+        s, t = "good", "Guter Zeitpunkt – kein deutlicher Preisrückgang zu erwarten."
     if rel <= 0.85 and "Nachbartage" not in t:
         t += " Günstiger als die Nachbartage."
     by_date = (date.fromisoformat(dep) - timedelta(days=by)).isoformat() if by else None
     return {"s": s, "t": t, "by": by_date, "low": round(low, 2), "n": n, "ch7": ch7, "rel": round(rel, 2),
-            "save": round(saving, 3), "r14": round(rise14, 3), "g": g, "lvl": lvl}
+            "save": round(saving, 3), "r14": round(rise14, 3), "g": g, "lvl": lvl, "fc": fc}
 
 
 def _dm(iso):
     return f"{iso[8:10]}.{iso[5:7]}."
+
+
+# ---------------- Prognose „steigt oder fällt?“ (empirisch aus echten Preisverläufen) ----------------
+H = 14                                   # Prognose-Horizont (Tage)
+LBK = [(2, 14), (15, 30), (31, 60), (61, 90), (91, 150), (151, LMAX)]
+TH = 0.03                                # ab ±3 % zählt eine Änderung
+
+
+def _lbk(L):
+    return next(i for i, (a, b) in enumerate(LBK) if L <= b)
+
+
+def _rbk(rel):
+    return 0 if rel < 0.85 else 1 if rel < 1.15 else 2 if rel < 1.5 else 3
+
+
+def _mbk(m):
+    return 0 if m < -TH else 2 if m > TH else 1
+
+
+def _dt(k):
+    return date(int(k[:4]), int(k[4:6]), int(k[6:]))
+
+
+def _near(pm, d, back=False, tol=2):
+    """Preis an Tag d oder dem nächsten bekannten Tag (±tol)."""
+    for k in range(tol + 1):
+        x = pm.get(d - timedelta(days=k) if back else d + timedelta(days=k))
+        if x:
+            return x
+    return None
+
+
+def _samples(hist, typ, hdays, keep=None):
+    """Je (Abflugtag, Beobachtungstag): Merkmale + was in den 14/30 Tagen danach passierte."""
+    for route, ser in hist.items():
+        for dep, obs in ser.items():
+            if keep and not keep(dep):
+                continue
+            dd = date.fromisoformat(dep)
+            pm = {_dt(k): v for k, v in obs.items() if v}
+            if len(pm) < 10:
+                continue
+            last = max(pm)
+            T = typ.get((route, dep))
+            hol = dep in hdays
+            for d0, p in pm.items():
+                L = (dd - d0).days
+                if L < 2 or d0 + timedelta(days=H) > last or d0 + timedelta(days=H) >= dd:
+                    continue
+                p1 = _near(pm, d0 + timedelta(days=H))
+                prev = _near(pm, d0 - timedelta(days=7), back=True)
+                if not p1:
+                    continue
+                fut = [v for d, v in pm.items() if d0 < d <= min(d0 + timedelta(days=30), dd - timedelta(days=1))]
+                yield {"key": (_lbk(L), _rbk(p / T) if T else 1, _mbk(math.log(p / prev)) if prev else 1, hol),
+                       "y": math.log(p1 / p), "low": (min(fut) / p - 1) if fut else 0.0, "dep": dep}
+
+
+def _keys(k):
+    lb, rb, mb, hol = k
+    return [(lb, rb, mb, hol), (lb, rb, mb), (lb, rb), (lb,), ()]
+
+
+def train(hist, typ, hdays, keep=None):
+    tab = {}
+    for s in _samples(hist, typ, hdays, keep):
+        y = s["y"]
+        for k in _keys(s["key"]):
+            # n, rauf, runter, Σy, später günstiger, Σ Ersparnis, Abflugtage, Abflugmonate
+            t = tab.setdefault(k, [0, 0, 0, 0.0, 0, 0.0, set(), set()])
+            t[6].add(s["dep"])
+            t[7].add(s["dep"][:7])
+            t[0] += 1
+            t[1] += y > TH
+            t[2] += y < -TH
+            t[3] += y
+            if s["low"] < -TH:
+                t[4] += 1
+                t[5] += -s["low"]
+    return tab
+
+
+def forecast(tab, key, nmin=40):
+    """→ {up, down, flat, exp, lower, save, n} aus dem spezifischsten Topf mit genug Fällen."""
+    for k in _keys(key):
+        t = tab.get(k)
+        if t and t[0] >= nmin and len(t[6]) >= 15:     # genug verschiedene Abflugtage
+            n = t[0]
+            return {"up": round(t[1] / n, 2), "down": round(t[2] / n, 2), "flat": round(1 - (t[1] + t[2]) / n, 2),
+                    "exp": round(math.exp(t[3] / n) - 1, 3), "lower": round(t[4] / n, 2),
+                    "save": round(t[5] / t[4], 3) if t[4] else 0.0, "n": n, "lvl": len(k),
+                    "deps": len(t[6]), "months": len(t[7])}
+    return None
+
+
+def backtest(hist, typ, hdays):
+    """Halbe Abflugtage lernen, andere Hälfte vorhersagen. Brier-Skill > 0 = besser als pauschale Quote."""
+    odd = lambda dep: date.fromisoformat(dep).toordinal() % 2 == 1
+    tab = train(hist, typ, hdays, keep=odd)
+    g = tab.get(())
+    if not g or not g[0]:
+        return None
+    base_up, base_low = g[1] / g[0], g[4] / g[0]
+    e = {"up": [0.0, 0.0], "low": [0.0, 0.0]}
+    n = 0
+    for s in _samples(hist, typ, hdays, keep=lambda dep: not odd(dep)):
+        f = forecast(tab, s["key"])
+        if not f:
+            continue
+        n += 1
+        au, al = float(s["y"] > TH), float(s["low"] < -TH)
+        e["up"][0] += (f["up"] - au) ** 2
+        e["up"][1] += (base_up - au) ** 2
+        e["low"][0] += (f["lower"] - al) ** 2
+        e["low"][1] += (base_low - al) ** 2
+    bss = lambda k: round(1 - e[k][0] / e[k][1], 3) if e[k][1] else None
+    return {"n": n, "bss_up": bss("up"), "bss_low": bss("low")}
+
+
+def feature_key(route, dep, today, price, series, typ, hdays):
+    """Merkmale für den heutigen Stand eines Abflugtags."""
+    L = (date.fromisoformat(dep) - today).days
+    pm = {_dt(k): v for k, v in series.items() if v}
+    prev = _near(pm, today - timedelta(days=7), back=True)
+    T = typ.get((route, dep))
+    return (_lbk(max(L, 2)), _rbk(price / T) if T else 1, _mbk(math.log(price / prev)) if prev else 1, dep in hdays)

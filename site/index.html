@@ -101,6 +101,8 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   div.day.na{cursor:default}
   .day.hol::after{content:"";position:absolute;left:18%;right:18%;bottom:3px;height:3px;border-radius:2px;background:var(--sun)}
   .day.best{outline:2px solid var(--sun);outline-offset:-2px}
+  .day i{position:absolute;top:2px;right:4px;font-style:normal;font-size:9px;line-height:1}
+  .day i.u{color:var(--buy)}.day i.d{color:var(--good)}.day.h4 i.u,.day.h4 i.d{color:#fff}
   .legend{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--mute);flex-wrap:wrap}
   .legend i{width:22px;height:12px;border-radius:3px;display:inline-block}
   .wins{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
@@ -146,6 +148,10 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   .gtrack i{position:absolute;top:-4px;width:2px;height:18px;background:var(--ink);opacity:.45}
   .gtrack b{position:absolute;top:-5px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--sun);border:3px solid var(--card);box-shadow:0 1px 3px rgba(0,0,0,.3)}
   .gl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+  .fc{margin:10px 0 0}.fcbar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:6px 0}
+  .fcbar i{display:block}.fc .row{gap:14px;font-size:14px}
+  .ladder{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.ladder span{font-size:12px;padding:2px 7px;border-radius:6px;background:light-dark(#efe6d6,#26384a)}
+  .ladder span.cur{background:var(--sea2);color:#fff}.ladder span.nx{outline:2px solid var(--sun)}
   </style>
   <div class="card">
     <h2>Fester Termin</h2>
@@ -166,6 +172,12 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   .res{display:grid;gap:12px}
   .ri{border-top:1px solid var(--line);padding-top:10px}
   .ri .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+  details.cities summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+  details.cities h4{margin:10px 0 4px;font-size:13px;color:var(--mute)}
+  table.ov{width:100%;border-collapse:collapse;font-size:14px}table.ov th,table.ov td{text-align:left;padding:7px 6px;border-top:1px solid var(--line);vertical-align:top}
+  table.ov th{font-size:12px;color:var(--mute);font-weight:600}table.ov td.n{white-space:nowrap;font-weight:600}
+  @media(max-width:600px){table.ov thead{display:none}table.ov tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 10px;border-top:1px solid var(--line);padding:8px 0}
+    table.ov td{border:0;padding:0}table.ov td:first-child{grid-column:1/-1}table.ov td.n::before{content:attr(data-l);display:block;font-size:11px;color:var(--mute);font-weight:600;white-space:normal}}
   ol.legs{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
   ol.legs li{display:grid;grid-template-columns:62px minmax(0,1fr) auto 40px;gap:4px 8px;align-items:center;font-size:14px;line-height:1.35}
   ol.legs .k{color:var(--mute);font-size:12px;font-weight:600}
@@ -187,10 +199,14 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
         <label class="c"><input type="checkbox" id="fRet" checked> Rückweg mit Stopp</label>
         <label class="c"><input type="checkbox" id="fOut"> Hinweg mit Stopp</label>
         <label class="c"><input type="checkbox" id="fLbc" checked> Lübeck erlaubt</label>
+        <label class="c"><input type="checkbox" id="fGround" checked> Zug/Fähre zwischen Städten</label>
+        <label class="f">Nächte am Stopp<select id="fSN"><option value="2-5">2–5</option><option value="1-3">1–3</option><option value="3-5">3–5</option><option value="0-2">0–2 (auch direkt weiter)</option><option value="0-5">0–5</option></select></label>
       </div>
+      <details class="cities" id="fCities"><summary id="fCitySum">Städte für Zwischenstopps: alle</summary><div id="fCityChips"></div></details>
     </form>
   </div>
   <div class="card"><div id="fInfo" class="hint"></div><div class="res" id="fRes"></div></div>
+  <div class="card"><h2>Was kostet es wohin?</h2><p class="hint" id="ovHint">Rückweg im gewählten Zeitraum, pro Person: günstigster Flug Gran Canaria → Stadt, Stadt → Hamburg/Lübeck und die beste Kombination mit Aufenthalt.</p><div class="scroll"><table class="ov" id="ov"></table></div></div>
 </section>
 
 <!-- Zwischenstopps -->
@@ -212,7 +228,8 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
       <div class="seg" id="sDir"><button data-v="ret" class="on">Rückweg</button><button data-v="out">Hinweg</button></div>
       <label class="f">Von<input type="date" id="sFrom"></label>
       <label class="f">Bis<input type="date" id="sTo"></label>
-      <label class="f">Nächte am Stopp<select id="sN"><option value="2-5">2–5</option><option value="2-3">2–3</option><option value="3-4">3–4</option><option value="4-5">4–5</option></select></label>
+      <label class="f">Nächte am Stopp<select id="sN"><option value="2-5">2–5</option><option value="2-3">2–3</option><option value="3-4">3–4</option><option value="4-5">4–5</option><option value="0-2">0–2</option></select></label>
+      <label class="c"><input type="checkbox" id="sGround" checked> Zug/Fähre zwischen Städten</label>
     </div>
     <div class="chips" id="sRegions" style="margin-top:10px"></div>
   </div>
@@ -234,6 +251,20 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
     <p class="mini" id="curveNote"></p>
   </div>
   <div class="card info">
+    <h2>Prognose „steigt oder fällt?“</h2>
+    <p>Für jeden Abflugtag sucht der Radar ähnliche Situationen in allen bisherigen Preisverläufen: gleicher Abstand zum Abflug, ähnliches Preisniveau gegenüber dem Üblichen, gleiche Richtung der letzten 7 Tage, Ferien ja/nein. Daraus ergibt sich, wie oft der Preis danach binnen 14 Tagen stieg oder fiel und wie oft es binnen 30 Tagen noch günstiger wurde.</p>
+    <p class="mini" id="modelNote"></p>
+    <h3 style="margin-top:14px">Preisstufen der Airlines</h3>
+    <p class="mini">Airlines verkaufen in festen Tarifstufen. Ist die günstigste Stufe weg, springt der Preis auf die nächste. Diese Stufen hat der Radar bisher gesehen (Hamburg → Gran Canaria / zurück):</p>
+    <div id="ladders"></div>
+  </div>
+  <div class="card info" id="demandCard" hidden>
+    <h2>Nachfrage aus den Vorjahren</h2>
+    <p class="mini">Fluggäste pro Monat Hamburg → Gran Canaria (amtliche Statistik, Eurostat). Hohe Nachfrage = Preise steigen früher.</p>
+    <svg class="chart" id="demandChart" style="height:200px" role="img" aria-label="Fluggäste pro Monat"></svg>
+    <p class="mini" id="demandNote"></p>
+  </div>
+  <div class="card info">
     <h2>Datenstand</h2>
     <div class="stat" id="stats"></div>
     <p class="mini" id="health"></p>
@@ -242,6 +273,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
     <h2>Gut zu wissen</h2>
     <p><b>Preise</b> gelten pro Person, einfache Strecke, Economy, ohne Aufgabegepäck – so wie Google Flights und Ryanair sie anzeigen. Gepäck und Sitzplätze kommen beim Buchen dazu.</p>
     <p><b>Gruppen:</b> Die günstigste Preisklasse hat oft nur wenige Plätze. Für 4 Personen kann der Preis pro Kopf höher sein – der Google-Link öffnet die Suche direkt mit eurer Personenzahl.</p>
+    <p><b>Zug und Fähre</b> (z. B. Sevilla → Málaga, Lissabon → Porto, Gran Canaria → Teneriffa, Kopenhagen → Hamburg) sind mit Richtwerten für Dauer und Preis eingerechnet – keine Live-Preise. Gerechnet wird mit der Mitte der Spanne.</p>
     <p><b>Zwischenstopps</b> sind zwei getrennte Tickets. Verspätet sich der erste Flug, besteht kein Anspruch auf den zweiten – bei 2–5 Nächten Aufenthalt spielt das praktisch keine Rolle.</p>
     <p><b>Lübeck</b> hat keine Flüge nach Gran Canaria, aber Ryanair fliegt von London-Stansted, Málaga, Mallorca und ab 30.03.2027 Alicante nach Lübeck – das taucht bei den Zwischenstopps auf.</p>
     <p><b>Aktualisierung:</b> Alle 4 Stunden automatisch. Nahe Termine werden täglich geprüft, weit entfernte seltener. Jeder Preis zeigt, wie alt er ist.</p>
@@ -282,13 +314,13 @@ function links(o,d,day,pax,fr){
   return `<div class="links"><a href="${gLink([o],[d],day,pax)}" target="_blank" rel="noopener">Google Flights ↗</a><a href="${skyLink(o,d,day,pax)}" target="_blank" rel="noopener">Skyscanner ↗</a>${fr?`<a href="${frLink(o,d,day,pax)}" target="_blank" rel="noopener">Ryanair ↗</a>`:''}</div>`;
 }
 
-let D=null, LEGS=null, legsP=null, HOL=new Map(), HUB={}, view='start';
+let D=null, LEGS=null, legsP=null, HOL=new Map(), HUB={}, HUBN={}, GN={}, view='start';
 const OUT=()=>`${D.home}-${D.dest}`, RET=()=>`${D.dest}-${D.home}`;
 const city=c=>c===D.dest?'Gran Canaria':c===D.home?'Hamburg':c==='LBC'?'Lübeck':(HUB[c]||D.airports[c]?.c||c);
 const al=c=>D.airlines[c]||c;
 const sig=a=>a&&SIG[a.s]?`<span class="pill ${SIG[a.s][1]}">${SIG[a.s][0]}</span>`:'';
 const holOf=day=>HOL.get(day);
-function getLegs(){return legsP??=fetch('data/legs.json').then(r=>r.json()).then(j=>LEGS=j)}
+function getLegs(){return legsP??=fetch('data/legs.json').then(r=>r.json()).then(j=>LEGS=j).catch(()=>{legsP=null;return LEGS={}})}
 
 // ---------- Überblick ----------
 let calDir=store.get('calDir','out'), nMonths=6;
@@ -298,7 +330,7 @@ function renderStart(){
   $$('#calDir button').forEach(b=>b.classList.toggle('on',b.dataset.v===calDir));
   const ps=Object.values(days).map(v=>v[0]).filter(Boolean), q=ps.length?quantiles(ps):[0,0,0,0];
   const cls=p=>p==null?'na':p<=q[0]?'h0':p<=q[1]?'h1':p<=q[2]?'h2':p<=q[3]?'h3':'h4';
-  $('#calLegend').innerHTML=`günstig <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> teuer · – kein Flug · ? noch offen · <span style="display:inline-flex;align-items:center;gap:4px"><i style="background:var(--sun);height:3px;width:16px"></i>Schulferien/Feiertag</span>`;
+  $('#calLegend').innerHTML=`günstig <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> teuer · <b style="color:var(--buy)">▲</b> steigt eher · <b style="color:var(--good)">▼</b> wird eher günstiger · – kein Flug · ? noch offen · <span style="display:inline-flex;align-items:center;gap:4px"><i style="background:var(--sun);height:3px;width:16px"></i>Schulferien/Feiertag</span>`;
   const t0=pd(D.today); let html='';
   // günstigster Tag je Monat markieren
   for(let m=0;m<nMonths;m++){
@@ -311,7 +343,8 @@ function renderStart(){
       const v=days[k], p=v?.[0], past=k<=D.today, h=holOf(k);
       if(past){cells+=`<div class="day na" aria-hidden="true"><small>${+k.slice(8)}</small></div>`;continue}
       const what=p?fP(p):v?'kein Nonstop-Flug':'noch nicht abgefragt';
-      cells+=`<button class="day ${cls(p)} ${h?'hol':''} ${p&&p===mmin?'best':''}" data-day="${k}" title="${esc(fDL(k)+' · '+what+(h?' · '+h:''))}" aria-label="${esc(fDL(k)+': '+what)}"><small>${+k.slice(8)}</small><b>${p?Math.round(p):v?'–':'?'}</b></button>`;
+      const fc=v?.[3]?.fc, up=fc&&fc.deps>=20&&fc.up>=0.45, dn=fc&&fc.deps>=20&&!up&&fc.lower>=0.5;
+      cells+=`<button class="day ${cls(p)} ${h?'hol':''} ${p&&p===mmin?'best':''}" data-day="${k}" title="${esc(fDL(k)+' · '+what+(h?' · '+h:'')+(up?' · Prognose: steigt eher':dn?' · Prognose: wird eher noch günstiger':''))}" aria-label="${esc(fDL(k)+': '+what)}">${up?'<i class="u">▲</i>':dn?'<i class="d">▼</i>':''}<small>${+k.slice(8)}</small><b>${p?Math.round(p):v?'–':'?'}</b></button>`;
     }
     html+=`<div class="mon"><h3>${MNL[mo]} ${y}${mmin?` <span class="mini">ab ${fP(mmin)}</span>`:''}</h3><div class="dgrid">${cells}</div></div>`;
   }
@@ -362,6 +395,27 @@ function gauge(gi,p){
     <div class="gl"><span>${fP(lo)}</span><span>typisch ${fP(typ)}</span><span>${fP(hi)}</span></div>
     <div class="mini">Google-Einordnung aus früheren Preisen: <b>${LV[lvl]||'–'}</b> (üblich ${fP(lo)}–${fP(hi)})</div></div>`;
 }
+function fcBlock(fc){
+  if(!fc||fc.deps<20)return '<p class="mini">Prognose: noch zu wenig vergleichbare Preisverläufe für diesen Vorlauf.</p>';
+  const u=Math.round(fc.up*100),d=Math.round(fc.down*100),f=Math.max(0,100-u-d);
+  return `<div class="fc"><b style="font-size:14px">Prognose nächste ${D.model.h} Tage</b>
+    <div class="fcbar" role="img" aria-label="teurer ${u} %, gleich ${f} %, günstiger ${d} %"><i style="width:${u}%;background:var(--buy)"></i><i style="width:${f}%;background:var(--h2)"></i><i style="width:${d}%;background:var(--good)"></i></div>
+    <div class="row"><span><b style="color:var(--buy)">▲ teurer ${u} %</b></span><span>gleich ${f} %</span><span><b style="color:var(--good)">▼ günstiger ${d} %</b></span></div>
+    <div class="mini">Binnen 30 Tagen noch günstiger: ${Math.round(fc.lower*100)} %${fc.lower?` (dann im Schnitt −${Math.round(fc.save*100)} %)`:''} · Basis: ${fc.deps} Abflugtage aus ${fc.months} Monaten, ${fc.n.toLocaleString('de-DE')} Verläufe</div></div>`;
+}
+function ladderBlock(r,fl,nx){
+  const f=fl?.[0];if(!f)return '';const L=D.model.ladder?.[r]?.[f[1]]||[];if(L.length<3)return '';
+  const cur=Math.round(f[0]),i=L.findIndex(x=>x>=cur-1),show=L.slice(Math.max(0,i-2),i+5);
+  return `<div style="margin-top:10px"><b style="font-size:14px">Preisstufen ${esc(al(f[1]))}</b><div class="ladder">${show.map(x=>`<span class="${Math.abs(x-cur)<=1?'cur':nx&&x===nx[1]?'nx':''}">${x} €</span>`).join('')}</div>
+    <div class="mini">${nx?`Ist die aktuelle Stufe ausverkauft, geht es wahrscheinlich auf ${fP(nx[1])} (+${fP(nx[1]-f[0])}).`:''}</div></div>`;
+}
+function demandLine(day,r){
+  const dm=D.demand||{},m=day.slice(5,7),k=r===OUT()?'dep':'arr';
+  const ys=Object.entries(dm).filter(([t,v])=>t.slice(5,7)===m&&v[k]).sort().slice(-3);if(!ys.length)return '';
+  const all={};for(const [t,v] of Object.entries(dm))if(v[k]&&+t.slice(0,4)>=+ys[0][0].slice(0,4))(all[t.slice(5,7)]??=[]).push(v[k]);
+  const avg=o=>o.reduce((a,b)=>a+b,0)/o.length, rank=Object.values(all).map(avg).sort((a,b)=>b-a).indexOf(avg(all[m]||[0]))+1;
+  return `Nachfrage im ${MNL[+m-1]} (Vorjahre): ${ys.map(([t,v])=>`${t.slice(0,4)}: ${v[k].toLocaleString('de-DE')}`).join(' · ')} Fluggäste – Platz ${rank} von 12 Monaten.`;
+}
 function legCard(r,day,pax,title){
   const v=D.direct[r]?.[day], [o,d]=r.split('-'), h=holOf(day);
   if(!day)return `<div class="card"><h3>${title}</h3><div class="empty">Datum wählen.</div></div>`;
@@ -376,7 +430,10 @@ function legCard(r,day,pax,title){
     <div class="adv"><div class="row" style="justify-content:space-between">${sig(a)}<span class="price">${fP(p)} <span class="mini">p. P.</span></span></div>
       <p>${esc(a?.t||'')}</p>
       ${gauge(v[4],p)}
-      <p class="mini">${a?.by?`Laut Kurve spätestens bis ${fD(a.by)} buchen, danach wird es spürbar teurer. `:''}${a?.n>1?`Tiefster beobachteter Preis: ${fP(a.low)} (${a.n} Abrufe).`:''}${a?.ch7?` Letzte 7 Tage: ${a.ch7>0?'+':''}${fP(a.ch7)}.`:''}</p></div>
+      ${fcBlock(a?.fc)}
+      ${ladderBlock(r,fl,a?.next)}
+      <p class="mini">${a?.by?`Laut Kurve spätestens bis ${fD(a.by)} buchen, danach wird es spürbar teurer. `:''}${a?.n>1?`Tiefster beobachteter Preis: ${fP(a.low)} (${a.n} Abrufe).`:''}${a?.ch7?` Letzte 7 Tage: ${a.ch7>0?'+':''}${fP(a.ch7)}.`:''}</p>
+      <p class="mini">${a?.yoy?`Vorjahr (gleicher Wochentag): damals bei gleichem Vorlauf ${fP(a.yoy.at)}, Tiefstpreis ${fP(a.yoy.low)}.`:`Vorjahresvergleich: ab ${MNL[pd(D.today).getMonth()]} ${pd(D.today).getFullYear()+1} – der Radar speichert seit Dezember 2026 jeden Preis.`} ${demandLine(day,r)}</p></div>
     ${fl.map(f=>`<div class="flt"><span class="al">${esc(al(f[1]))}</span><span class="mini">${esc(f[3]||'')}–${esc(f[4]||'')} · ${esc(f[2]||'')}</span><span class="price" style="font-size:17px">${fP(f[0])}</span></div>`).join('')}
     ${pax>1?`<div class="mini" style="margin-top:6px">${pax} Personen: ab ${fP(p*pax)} (falls genug Plätze zum Bestpreis)</div>`:''}`}
     <div style="margin-top:12px"><b style="font-size:14px">Preisverlauf für diesen Tag</b><svg class="chart" role="img" aria-label="Preisverlauf"></svg></div>
@@ -403,52 +460,96 @@ $('#tCards').addEventListener('click',e=>{const b=e.target.closest('.nb button')
   if(b.dataset.r===OUT())$('#tOut').value=b.dataset.k;else $('#tRet').value=b.dataset.k;location.hash=`termin/${$('#tOut').value}/${$('#tRet').value}`});
 
 // ---------- Kombinationen (flexibel + Zwischenstopps) ----------
-function legDay(r,day){if(D.direct[r]&&D.direct[r][day])return D.direct[r][day];return LEGS?.[r]?.[day]}
-function stopOpts(dir,lbc,nMin,nMax,fromDay,toDay,hubFilter){
-  // dir=ret: LPA→X (Tag d) + X→Heim (d+n) | dir=out: Heim→X (d) + X→LPA (d+n); Schlüssel = Tag an/ab Gran Canaria
-  const res=[];
-  for(const h of D.hubs){
-    if(!h[dir]||(hubFilter&&!hubFilter(h)))continue;
-    const A=dir==='ret'?h.ret_in.map(a=>[D.dest,a]):h.out_in.filter(([x])=>lbc||x!=='LBC');
-    const B=dir==='ret'?h.ret_out.filter(([,x])=>lbc||x!=='LBC'):h.out_out.map(b=>[b,D.dest]);
-    for(const [o1,d1] of A){const L1=LEGS?.[`${o1}-${d1}`];if(!L1)continue;
-      for(const [day,v] of Object.entries(L1)){if(!v[0]||day<fromDay||day>toDay)continue;
-        for(let n=nMin;n<=nMax;n++){const d2=add(day,n);
-          for(const [o2,dd2] of B){const w=LEGS?.[`${o2}-${dd2}`]?.[d2];if(!w||!w[0])continue;
-            res.push({hub:h,tot:v[0]+w[0],d1:day,d2,a:[o1,d1,v],b:[o2,dd2,w],key:dir==='ret'?day:d2})}}}}
+const gmid=g=>(g.lo+g.hi)/2, dur=m=>m<60?`${m} Min.`:`${Math.floor(m/60)} h${m%60?` ${m%60}`:''}`;
+// Alle Stopp-Varianten: Flug/Fähre/Zug hin zur Stadt X, n Nächte, weiter ab X oder per Zug/Fähre aus Nachbarstadt Y
+function eachStop(dir,o,cb){
+  const H=D.horizon[dir], last=add(D.today,H);
+  for(const X of D.hubs){
+    if(o.cities&&!o.cities.has(X.name))continue;
+    const firsts=[];
+    if(dir==='ret'){
+      for(const a of X.ret_in){const L=LEGS?.[`${D.dest}-${a}`];if(!L)continue;
+        for(const day in L){const v=L[day];if(v[0]&&day>=o.from&&day<=o.to)firsts.push({day,p:v[0],part:{t:'f',o:D.dest,d:a,day,v}})}}
+      if(o.ground)for(const g of GN[X.name]||[])if(g.to==='Gran Canaria')for(let day=o.from;day<=o.to&&day<=last;day=add(day,1))firsts.push({day,p:gmid(g),part:{t:'g',from:'Gran Canaria',to:X.name,day,g}});
+    }else{
+      for(const [home,a] of X.out_in){if(!o.lbc&&home==='LBC')continue;const L=LEGS?.[`${home}-${a}`];if(!L)continue;
+        for(const day in L){const v=L[day];if(v[0]&&day>=o.from&&day<=o.to)firsts.push({day,p:v[0],part:{t:'f',o:home,d:a,day,v}})}}
+      if(o.ground)for(const g of GN[X.name]||[])if(g.to==='Hamburg')for(let day=o.from;day<=o.to&&day<=last;day=add(day,1))firsts.push({day,p:gmid(g),part:{t:'g',from:'Hamburg',to:X.name,day,g}});
+    }
+    if(!firsts.length)continue;
+    const cand=[[X,null]];if(o.ground)for(const g of GN[X.name]||[])if(HUBN[g.to])cand.push([HUBN[g.to],g]);
+    const memo={};
+    const best2=d2=>memo[d2]??=(()=>{let b=null;const take=(p,parts,Y)=>{if(!b||p<b.p)b={p,parts,Y}};
+      for(const [Y,gx] of cand){const pre=gx?[{t:'g',from:X.name,to:Y.name,day:d2,g:gx}]:[],pg=gx?gmid(gx):0;
+        if(dir==='ret'){for(const [bb,home] of Y.ret_out){if(!o.lbc&&home==='LBC')continue;const w=LEGS?.[`${bb}-${home}`]?.[d2];if(w&&w[0])take(pg+w[0],[...pre,{t:'f',o:bb,d:home,day:d2,v:w}],Y)}
+          if(!gx&&o.ground)for(const g of GN[Y.name]||[])if(g.to==='Hamburg')take(gmid(g),[{t:'g',from:Y.name,to:'Hamburg',day:d2,g}],Y)}
+        else{for(const bb of Y.out_out){const w=LEGS?.[`${bb}-${D.dest}`]?.[d2];if(w&&w[0])take(pg+w[0],[...pre,{t:'f',o:bb,d:D.dest,day:d2,v:w}],Y)}
+          if(!gx&&o.ground)for(const g of GN[Y.name]||[])if(g.to==='Gran Canaria')take(gmid(g),[{t:'g',from:Y.name,to:'Gran Canaria',day:d2,g}],Y)}}
+      return b})();
+    for(const f of firsts)for(let n=o.nMin;n<=o.nMax;n++){const d2=add(f.day,n);if(d2>(o.to2||o.to))continue;const s2=best2(d2);if(!s2)continue;
+      if(f.part.t==='g'&&s2.parts.every(x=>x.t==='g'))continue;
+      cb({hub:X,y:s2.Y,tot:f.p+s2.p,d1:f.day,d2,n,parts:[f.part,...s2.parts],key:dir==='ret'?f.day:d2,first:f.p,second:s2.p})}
   }
-  return res;
 }
 function legLi(k,o,d,day,v,pax){const f=v[2]?.[0];return `<li><span class="k">${esc(k)}</span><span>${fD(day)} ${city(o)} → ${city(d)}<br><span class="mini">${f?`${esc(al(f[1]))} ${esc(f[3]||'')}–${esc(f[4]||'')}`:''}</span></span><span class="pp">${fP(v[0])}</span><a href="${gLink([o],[d],day,pax)}" target="_blank" rel="noopener" aria-label="Bei Google Flights prüfen">↗</a></li>`}
+function groundLi(p){const g=p.g;return `<li><span class="k">${esc(g.mode)}</span><span>${fD(p.day)} ${esc(p.from)} → ${esc(p.to)}<br><span class="mini">ca. ${dur(g.min)} · Richtwert</span></span><span class="pp">${g.lo}–${g.hi} €</span><a href="${esc(g.url)}" target="_blank" rel="noopener" aria-label="${esc(g.mode)} buchen">↗</a></li>`}
+const partLi=(p,pax)=>p.t==='g'?groundLi(p):legLi('Flug',p.o,p.d,p.day,p.v,pax);
+const viaName=x=>x.y&&x.y!==x.hub?`${x.hub.name} + ${x.y.name}`:x.hub.name;
+const gNote=parts=>{const g=parts.filter(p=>p.t==='g');return g.length?` · inkl. ca. ${fP(g.reduce((a,p)=>a+gmid(p.g),0))} ${g.map(p=>p.g.mode).join('/')}`:''};
 
 // ---------- Flexibel ----------
+let fCities=new Set(store.get('fcities',[]));
+function cityChips(){
+  const by={};for(const h of D.hubs)(by[h.region]??=[]).push(h);
+  $('#fCityChips').innerHTML=`<div class="row" style="margin:8px 0"><button type="button" class="btn ghost" data-all="1">Alle</button><button type="button" class="btn ghost" data-all="0">Keine</button></div>`+
+    Object.entries(by).map(([r,hs])=>`<h4>${esc(r)}</h4><div class="chips">${hs.map(h=>`<button type="button" data-c="${esc(h.name)}" class="${fCities.has(h.name)?'on':''}">${esc(h.name)}</button>`).join('')}</div>`).join('');
+  $('#fCitySum').textContent=`Städte für Zwischenstopps: ${fCities.size?[...fCities].join(', '):'alle'}`;
+}
+$('#fCityChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.all==='1')fCities.clear();else if(b.dataset.all==='0')fCities=new Set(['—']);else{fCities.delete('—');const c=b.dataset.c;fCities.has(c)?fCities.delete(c):fCities.add(c)}
+  store.set('fcities',[...fCities]);cityChips();renderFlex()});
 async function renderFlex(){
+  const [sn0,sn1]=$('#fSN').value.split('-').map(Number);
   const F={from:$('#fFrom').value,to:$('#fTo').value,min:+$('#fMin').value||1,max:+$('#fMax').value||1,pax:+$('#fPax').value||1,
-    direct:$('#fDirect').checked,ret:$('#fRet').checked,out:$('#fOut').checked,lbc:$('#fLbc').checked};
+    direct:$('#fDirect').checked,ret:$('#fRet').checked,out:$('#fOut').checked,lbc:$('#fLbc').checked,ground:$('#fGround').checked,sn:$('#fSN').value};
   store.set('flex',F);
   if(!F.from||!F.to||F.to<=F.from){$('#fRes').innerHTML='<div class="empty">Zeitraum wählen.</div>';return}
-  if(F.ret||F.out){$('#fInfo').textContent='Lade Zwischenstopp-Preise …';await getLegs()}
-  // beste Anreise je Ankunftstag auf GC, beste Abreise je Abflugtag von GC
+  $('#fInfo').textContent='Lade Zwischenstopp-Preise …';await getLegs();
+  const cities=fCities.size?fCities:null;
   const arr={},dep={},keep=(m,k,x)=>{if(!m[k]||x.tot<m[k].tot)m[k]=x};
-  if(F.direct||!F.out)for(const [day,v] of Object.entries(D.direct[OUT()]||{}))if(v[0]&&day>=F.from&&day<=F.to)keep(arr,day,{tot:v[0],parts:[['Hinflug',D.home,D.dest,day,v]]});
-  if(F.direct||!F.ret)for(const [day,v] of Object.entries(D.direct[RET()]||{}))if(v[0]&&day>=F.from&&day<=F.to)keep(dep,day,{tot:v[0],parts:[['Rückflug',D.dest,D.home,day,v]]});
-  if(F.out)for(const x of stopOpts('out',F.lbc,D.nights[0],D.nights[1],F.from,F.to))keep(arr,x.d2,{tot:x.tot,hub:x.hub.name,sn:diff(x.d1,x.d2),parts:[['Hinflug',x.a[0],x.a[1],x.d1,x.a[2]],['Weiter',x.b[0],x.b[1],x.d2,x.b[2]]]});
-  if(F.ret)for(const x of stopOpts('ret',F.lbc,D.nights[0],D.nights[1],F.from,F.to))keep(dep,x.d1,{tot:x.tot,hub:x.hub.name,sn:diff(x.d1,x.d2),parts:[['Rückflug',x.a[0],x.a[1],x.d1,x.a[2]],['Weiter',x.b[0],x.b[1],x.d2,x.b[2]]]});
+  for(const [day,v] of Object.entries(D.direct[OUT()]||{}))if(v[0]&&day>=F.from&&day<=F.to)keep(arr,day,{tot:v[0],parts:[{t:'f',o:D.home,d:D.dest,day,v}]});
+  for(const [day,v] of Object.entries(D.direct[RET()]||{}))if(v[0]&&day>=F.from&&day<=F.to)keep(dep,day,{tot:v[0],parts:[{t:'f',o:D.dest,d:D.home,day,v}]});
+  const so={from:F.from,to:F.to,nMin:sn0,nMax:sn1,lbc:F.lbc,ground:F.ground,cities};
+  if(F.out)eachStop('out',so,x=>keep(arr,x.d2,{tot:x.tot,stop:x,parts:x.parts}));
+  if(F.ret)eachStop('ret',so,x=>keep(dep,x.d1,{tot:x.tot,stop:x,parts:x.parts}));
   const res=[];
   for(const [a,x] of Object.entries(arr))for(let n=F.min;n<=F.max;n++){const b=add(a,n),y=dep[b];if(!y)continue;
-    const last=y.parts[y.parts.length-1][3];if(last>F.to)continue;
-    if(!F.direct&&!x.hub&&!y.hub)continue;
+    if(y.parts[y.parts.length-1].day>F.to)continue;if(!F.direct&&!x.stop&&!y.stop)continue;
     res.push({tot:x.tot+y.tot,a,b,n,x,y})}
   res.sort((p,q)=>p.tot-q.tot);
-  const top=[],seen=new Set();for(const r of res){const k=r.a+(r.x.hub||'')+(r.y.hub||'');if(seen.has(k))continue;seen.add(k);top.push(r);if(top.length>=20)break}
-  $('#fInfo').textContent=res.length?`${res.length.toLocaleString('de-DE')} Kombinationen geprüft – die 20 günstigsten (Preise pro Person${F.pax>1?`, Summe für ${F.pax} Personen rechts unten`:''}):`:'';
-  $('#fRes').innerHTML=top.length?top.map(r=>{const P=[...r.x.parts,...r.y.parts],end=P[P.length-1][3],st=P[0][3];
-    const extra=[r.x.hub?`${r.x.sn} Nächte ${esc(r.x.hub)}`:'',r.y.hub?`${r.y.sn} Nächte ${esc(r.y.hub)}`:''].filter(Boolean).join(' · ');
+  const top=[],seen=new Set();for(const r of res){const k=r.a+(r.x.stop?viaName(r.x.stop):'')+(r.y.stop?viaName(r.y.stop):'');if(seen.has(k))continue;seen.add(k);top.push(r);if(top.length>=20)break}
+  $('#fInfo').textContent=res.length?`${res.length.toLocaleString('de-DE')} Kombinationen geprüft – die 20 günstigsten, Preise pro Person:`:'';
+  $('#fRes').innerHTML=top.length?top.map(r=>{const P=[...r.x.parts,...r.y.parts],st=P[0].day,end=P[P.length-1].day;
+    const extra=[r.x.stop?`${r.x.stop.n} N. ${esc(viaName(r.x.stop))}`:'',r.y.stop?`${r.y.stop.n} N. ${esc(viaName(r.y.stop))}`:''].filter(Boolean).join(' · ');
     return `<div class="ri"><div class="top"><b>${fD(st)} – ${fD(end)}</b><span class="price">${fP(r.tot)}</span></div>
-    <div class="top mini"><span>${r.n} Nächte Gran Canaria${extra?' · '+extra:''}</span><span>${F.pax>1?`${fP(r.tot*F.pax)} für ${F.pax}`:'p. P.'}</span></div>
-    <ol class="legs">${P.map(p=>legLi(p[0],p[1],p[2],p[3],p[4],F.pax)).join('')}</ol></div>`}).join(''):'<div class="empty">Keine passende Kombination im Datenbestand. Zeitraum größer wählen oder in ein paar Tagen wieder schauen – die Daten wachsen mit jedem Lauf.</div>';
+    <div class="top mini"><span>${r.n} Nächte Gran Canaria${extra?' · '+extra:''}${gNote(P)}</span><span>${F.pax>1?`${fP(r.tot*F.pax)} für ${F.pax}`:'p. P.'}</span></div>
+    <ol class="legs">${P.map(p=>partLi(p,F.pax)).join('')}</ol></div>`}).join(''):'<div class="empty">Keine passende Kombination im Datenbestand. Zeitraum größer wählen, mehr Städte zulassen oder in ein paar Tagen wieder schauen – die Daten wachsen mit jedem Lauf.</div>';
+  // Übersicht je Stadt (Rückweg)
+  const ov={};
+  for(const h of D.hubs){if(cities&&!cities.has(h.name))continue;const o={h,a:null,b:null,best:null};
+    for(const x of h.ret_in)for(const [d,v] of Object.entries(LEGS?.[`${D.dest}-${x}`]||{}))if(v[0]&&d>=F.from&&d<=F.to&&(!o.a||v[0]<o.a[0]))o.a=[v[0],d,x];
+    for(const [x,home] of h.ret_out){if(!F.lbc&&home==='LBC')continue;for(const [d,v] of Object.entries(LEGS?.[`${x}-${home}`]||{}))if(v[0]&&d>=F.from&&d<=F.to&&(!o.b||v[0]<o.b[0]))o.b=[v[0],d,x,home]}
+    ov[h.name]=o}
+  eachStop('ret',so,x=>{const o=ov[x.hub.name];if(o&&(!o.best||x.tot<o.best.tot))o.best=x});
+  const rows=Object.values(ov).filter(o=>o.a||o.b||o.best).sort((p,q)=>(p.best?.tot??1e9)-(q.best?.tot??1e9));
+  $('#ov').innerHTML=`<thead><tr><th>Stadt</th><th>Gran Canaria → Stadt</th><th>Stadt → HH/LBC</th><th>Beste Kombi</th></tr></thead><tbody>`+rows.map(o=>{const h=o.h,b=o.best;
+    const gl=(GN[h.name]||[]).map(g=>esc(g.to==='Hamburg'?'Zug nach Hamburg':g.to==='Gran Canaria'?'Fähre ab Gran Canaria':g.mode+' '+g.to)).join(' · ');
+    return `<tr><td><b>${esc(h.name)}</b><div class="mini">${esc(h.region)}${gl?'<br>'+gl:''}</div></td>
+    <td class="n" data-l="GC → Stadt">${o.a?`${fP(o.a[0])}<div class="mini">${fD(o.a[1])}</div>`:'–'}</td>
+    <td class="n" data-l="Stadt → HH/LBC">${o.b?`${fP(o.b[0])}<div class="mini">${fD(o.b[1])}${o.b[3]==='LBC'?' · Lübeck':''}</div>`:h.train_home?'Zug':'–'}</td>
+    <td class="n" data-l="Beste Kombi">${b?`${fP(b.tot)}<div class="mini">${fD(b.d1)} – ${fD(b.d2)} · ${b.n} N.${b.y!==b.hub?' · '+esc(b.y.name):''}</div>`:'–'}</td></tr>`}).join('')+'</tbody>';
 }
-$('#fForm').addEventListener('change',renderFlex);
+$('#fForm').addEventListener('change',e=>{if(!e.target.closest('#fCities'))renderFlex()});
 
 // ---------- Zwischenstopps ----------
 let sDir='ret', sReg=new Set(store.get('regions',[]));
@@ -458,24 +559,23 @@ async function renderStops(){
   $('#sRegions').innerHTML=`<button type="button" data-r="" class="${sReg.size?'':'on'}">Alle</button>`+regs.map(r=>`<button type="button" data-r="${esc(r)}" class="${sReg.has(r)?'on':''}">${esc(r)}</button>`).join('');
   $('#sInfo').textContent='Lade Strecken …'; await getLegs();
   const [n0,n1]=$('#sN').value.split('-').map(Number), from=$('#sFrom').value||add(D.today,1), to=$('#sTo').value||add(D.today,D.horizon[sDir]);
-  const all=stopOpts(sDir,true,n0,n1,from,to,h=>!sReg.size||sReg.has(h.region));
-  const by={};for(const x of all){(by[x.hub.id]??=[]).push(x)}
+  const by={};
+  eachStop(sDir,{from,to,to2:add(to,n1),nMin:n0,nMax:n1,lbc:true,ground:$('#sGround').checked,cities:sReg.size?new Set(D.hubs.filter(h=>sReg.has(h.region)).map(h=>h.name)):null},x=>{
+    const k=viaName(x),l=(by[k]??=[]);l.push(x);if(l.length>60){l.sort((a,b)=>a.tot-b.tot);l.length=30}});
   const direct=sDir==='ret'?RET():OUT();
-  const rows=Object.values(by).map(xs=>{xs.sort((a,b)=>a.tot-b.tot);return xs}).sort((a,b)=>a[0].tot-b[0].tot);
+  const rows=Object.values(by).map(xs=>xs.sort((a,b)=>a.tot-b.tot)).sort((a,b)=>a[0].tot-b[0].tot);
   const max=rows.length?rows[rows.length-1][0].tot:1;
-  $('#sInfo').textContent=rows.length?`${rows.length} Städte mit Preisen im Zeitraum · Preis pro Person für beide Flüge · Vergleich: Direktflug am Tag ${sDir==='ret'?'des Abflugs von':'der Ankunft auf'} Gran Canaria`:'';
-  const noData=D.hubs.filter(h=>h[sDir]&&(!sReg.size||sReg.has(h.region))&&!by[h.id]).map(h=>h.name);
-  $('#sList').innerHTML=rows.map(xs=>{const x=xs[0],h=x.hub,dd=D.direct[direct]?.[x.key]?.[0],delta=dd!=null?x.tot-dd:null;
-    const seen=new Set(),more=xs.filter(y=>{const k=y.d1+y.d2;if(seen.has(k))return false;seen.add(k);return true}).slice(0,6);
-    return `<details class="hub"><summary><div><b>${esc(h.name)}</b> <span class="tag">${esc(h.region)}</span><div class="mini">${fD(x.d1)} ${x.a[0]}→${x.a[1]} · ${diff(x.d1,x.d2)} Nächte · ${fD(x.d2)} ${x.b[0]}→${x.b[1]}</div><div class="bar" style="width:${Math.max(8,x.tot/max*100)}%"></div></div>
+  $('#sInfo').textContent=rows.length?`${rows.length} Varianten mit Preisen im Zeitraum · Preis pro Person für alle Teilstrecken (Zug/Fähre als Richtwert) · Vergleich: Direktflug am Tag ${sDir==='ret'?'des Abflugs von':'der Ankunft auf'} Gran Canaria`:'';
+  $('#sList').innerHTML=rows.map(xs=>{const x=xs[0],dd=D.direct[direct]?.[x.key]?.[0],delta=dd!=null?x.tot-dd:null;
+    const seen=new Set(),more=xs.filter(y=>{const k=y.d1+y.d2;if(seen.has(k))return false;seen.add(k);return true}).slice(0,5);
+    return `<details class="hub"><summary><div><b>${esc(viaName(x))}</b> <span class="tag">${esc(x.hub.region)}</span><div class="mini">${fD(x.d1)} → ${x.n} Nächte → ${fD(x.d2)}${gNote(x.parts)}</div><div class="bar" style="width:${Math.max(8,x.tot/max*100)}%"></div></div>
       <div style="text-align:right"><span class="price">${fP(x.tot)}</span><div class="mini">${delta==null?'':delta<=0?`−${fP(-delta)} vs. direkt`:`+${fP(delta)} vs. direkt`}</div></div></summary>
-      <div class="more">${more.map(y=>`<div><b>${fP(y.tot)}</b> · ${diff(y.d1,y.d2)} Nächte<ol class="legs">${legLi('1. Flug',y.a[0],y.a[1],y.d1,y.a[2],1)}${legLi('2. Flug',y.b[0],y.b[1],y.d2,y.b[2],1)}</ol></div>`).join('')}</div></details>`}).join('')
-    +(noData.length?`<p class="mini" style="margin-top:12px">Noch ohne passende Preise im Zeitraum: ${esc(noData.join(', '))}.</p>`:'')
+      <div class="more">${more.map(y=>`<div><b>${fP(y.tot)}</b> · ${y.n} Nächte<ol class="legs">${y.parts.map(p=>partLi(p,1)).join('')}</ol></div>`).join('')}</div></details>`}).join('')
     ||'<div class="empty">Noch keine Daten – die Strecken werden in den ersten Tagen eingesammelt.</div>';
 }
 $('#sDir').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sDir=b.dataset.v;renderStops()});
 $('#sRegions').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const r=b.dataset.r;if(!r)sReg.clear();else sReg.has(r)?sReg.delete(r):sReg.add(r);store.set('regions',[...sReg]);renderStops()});
-['#sFrom','#sTo','#sN'].forEach(s=>$(s).addEventListener('change',renderStops));
+['#sFrom','#sTo','#sN','#sGround'].forEach(s=>$(s).addEventListener('change',renderStops));
 
 // ---------- Info ----------
 function renderInfo(){
@@ -484,6 +584,15 @@ function renderInfo(){
   lineChart($('#curveChart'),[mk(c.prior_normal,'var(--good)',1),mk(c.prior_holiday,'var(--buy)',1),mk(c.normal,'var(--good)'),mk(c.holiday,'var(--buy)')],
     {flip:true,y0:0,fy:v=>`${v>=0?'+':'−'}${Math.abs(Math.round(v))} %`,xt:[[180,'180 Tage vorher'],[90,'90'],[30,'30'],[0,'Abflug']]});
   $('#curveNote').innerHTML=`<span style="color:var(--good);font-weight:600">Normale Wochen</span> · <span style="color:var(--buy);font-weight:600">Ferien & Feiertage</span> · gestrichelt = Startannahme. Lernstand: normal ${Math.round(c.learn.normal*100)} %, Ferien ${Math.round(c.learn.holiday*100)} % (${c.pairs.toLocaleString('de-DE')} Preisänderungen ausgewertet). Prozent = typischer Aufschlag gegenüber Buchung 180 Tage vorher.`;
+  const M=D.model||{},bt=M.backtest;
+  $('#modelNote').textContent=`Datenbasis: ${(M.cases||0).toLocaleString('de-DE')} Preisverläufe.`+(bt?` Test an zurückgehaltenen Abflugtagen: Die Wahrscheinlichkeiten sind ${bt.bss_up>0?`${Math.round(bt.bss_up*100)} % treffsicherer als eine Pauschalquote („steigt“) bzw. ${Math.round((bt.bss_low||0)*100)} % („wird noch günstiger“)`:'noch nicht besser als eine Pauschalquote'} – mit jeder Woche Daten wird das besser.`:'');
+  $('#ladders').innerHTML=Object.entries(M.ladder||{}).map(([r,ls])=>`<p class="mini" style="margin:8px 0 2px"><b>${r.replace('-',' → ')}</b></p>`+Object.entries(ls).filter(([,v])=>v.length>2).map(([a,v])=>`<div class="mini">${esc(al(a))}</div><div class="ladder">${v.slice(0,16).map(x=>`<span>${x} €</span>`).join('')}</div>`).join('')).join('');
+  const dm=Object.entries(D.demand||{}).sort();
+  if(dm.length){$('#demandCard').hidden=false;
+    const yrs=[...new Set(dm.map(([t])=>t.slice(0,4)))].slice(-3),cols=['var(--h3)','var(--good)','var(--buy)'];
+    const series=yrs.map((y,i)=>({c:cols[i+3-yrs.length]||'var(--good)',w:i===yrs.length-1?3:2,data:dm.filter(([t,v])=>t.startsWith(y)&&v.dep).map(([t,v])=>[+t.slice(5,7),v.dep])}));
+    lineChart($('#demandChart'),series,{fy:v=>Math.round(v/1000)+' Tsd.',xt:[[1,'Jan'],[4,'Apr'],[7,'Jul'],[10,'Okt'],[12,'Dez']]});
+    $('#demandNote').textContent=`Linien: ${yrs.join(', ')} (kräftigste Linie = neuestes Jahr).`}
   const H=D.health;
   $('#stats').innerHTML=[[H.directDays,'Tage mit Direktpreis'],[H.legDays,'Tage auf Stopp-Strecken'],[D.hubs.length,'Zwischenstopp-Städte'],[H.day.ok,'Google-Abrufe (24 h)']].map(([v,l])=>`<div><b>${(v??0).toLocaleString('de-DE')}</b>${l}</div>`).join('');
   $('#health').innerHTML=`Letzter Lauf: ${H.last?esc(H.last.replace('T',' ').replace('Z',' UTC')):'–'}${H.stopped?` (beendet: ${esc(H.stopped)})`:''} · Ryanair (1× täglich): ${H.ryanair?`${H.ryanair.ok}/${H.ryanair.calls} Abrufe ok${H.ryanair.ok?'':' – gerade gesperrt, Google liefert Ryanair-Flüge trotzdem mit'}`:'–'} · Gesperrt/Fehler (24 h): ${H.day.blocked}/${H.day.fail}.`;
@@ -514,7 +623,8 @@ addEventListener('hashchange',route);
 
 fetch('data/core.json').then(r=>r.json()).then(j=>{
   D=j;
-  for(const h of D.hubs)for(const a of h.airports)HUB[a]=h.name;
+  for(const h of D.hubs){HUBN[h.name]=h;for(const a of h.airports)HUB[a]=h.name}
+  for(const [a,b,mode,min,lo,hi,url] of D.ground||[]){(GN[a]??=[]).push({to:b,mode,min,lo,hi,url});(GN[b]??=[]).push({to:a,mode,min,lo,hi,url})}
   for(const h of [...D.holidays].sort((x,y)=>(x.reg==='DE-SH'?0:1)-(y.reg==='DE-SH'?0:1))){let d=h.from;while(d<=h.to){if(!HOL.has(d))HOL.set(d,`${h.name}${h.reg&&h.reg!=='DE'&&h.reg!=='DE-SH'?' ('+h.reg.slice(3)+')':''}`);d=add(d,1)}}
   [$('#tPax'),$('#fPax')].forEach(paxOpts);
   const pax=store.get('pax',2),T=store.get('termin',{}),F=store.get('flex',{});
@@ -523,7 +633,9 @@ fetch('data/core.json').then(r=>r.json()).then(j=>{
   $('#tOut').value=T.o&&T.o>D.today?T.o:(nextSH?.out?.[1]||'');$('#tRet').value=T.rt&&T.rt>D.today?T.rt:(nextSH?.ret?.[1]||'');
   $('#fFrom').value=F.from&&F.from>D.today?F.from:add(D.today,14);$('#fTo').value=F.to&&F.to>D.today?F.to:add(D.today,120);
   if(F.min)$('#fMin').value=F.min;if(F.max)$('#fMax').value=F.max;
-  for(const k of ['direct','ret','out','lbc'])if(F[k]!=null)$('#f'+k[0].toUpperCase()+k.slice(1)).checked=F[k];
+  for(const k of ['direct','ret','out','lbc','ground'])if(F[k]!=null)$('#f'+k[0].toUpperCase()+k.slice(1)).checked=F[k];
+  if(F.sn)$('#fSN').value=F.sn;
+  cityChips();
   $('#sFrom').value=add(D.today,1);$('#sTo').value=add(D.today,120);
   header();route();
 }).catch(e=>{$('#headline').textContent='Daten konnten nicht geladen werden';$('#subline').textContent=String(e)});
