@@ -15,10 +15,11 @@ EXTRA = ["Gran Canaria"]          # zusätzlich zu den Stopp-Städten
 EVERY = 3                          # Tage bis zur Auffrischung
 CAL = 240                          # Kalendertage
 KEEP = 4                           # Häuser je Art mit Kalender
-CHECK = {"h": 12, "o": 6}          # Häuser, deren Zimmer geprüft werden
+CHECK = {"h": 20, "o": 10}         # Häuser, deren Zimmer geprüft werden
+HOTEL_F = 1.6                      # Hotel: Doppelzimmer höchstens 1,6 × Hauspreis (sonst eher Hostel)
 MIN_RATING = 3.5
 PROBE = [21, 40, 60, 90, 130]      # Stichtag der Zimmerprüfung, wechselt alle EVERY Tage
-_HOSTELISH = re.compile(r"hostel|backpacker|youth|jugendherberge|herberge|\bdorm|capsule|kapsel|pod\b", re.I)
+_HOSTELISH = re.compile(r"hostel|backpacker|youth|jugendherberge|herberge|albergu|\bdorm|capsule|kapsel|pod\b", re.I)
 _local = threading.local()
 
 
@@ -46,14 +47,17 @@ def _cal(token, adults, nights):
                 if (date.fromisoformat(s) + timedelta(i)).isoformat() in pts else None for i in range(n)]]
 
 
-def _options(full, ok):
-    """Zimmer, die passen → [{nm, cap, dorm, p}] (günstigster Tarif je Zimmerart)"""
+def _options(full, ok, rej):
+    """Zimmer, die passen → [{nm, cap, dorm, p}] (günstigster Tarif je Zimmerart); abgelehnte Namen in rej"""
     best = {}
     for src in full.get("bookingSources") or []:
         for r in src.get("rooms") or []:
             nm = (r.get("name") or "").strip()
             ps = [_total(x) for x in r.get("rates") or [] if _total(x)]
-            if not nm or not ps or not ok(nm):
+            if not nm or not ps:
+                continue
+            if not ok(nm):
+                rej.add(nm)
                 continue
             bath, cap, dorm, _ = rooms.parse(nm)
             k = (cap or 2, dorm)
@@ -88,7 +92,7 @@ def _kind(city, q, probe, kind, prev):
     hs = [h for h in hs if h.get("propertyToken") and _total(h) and (h.get("overallRating") or 5) >= MIN_RATING
           and (kind == "h" or not _HOSTELISH.search(h.get("name") or ""))]
     old = {p["t"]: p for p in prev or []}
-    found, checked = [], 0
+    found, checked, rej = [], 0, set()
     for h in hs[:CHECK[kind]]:
         if len(found) >= KEEP + 2:
             break
@@ -97,12 +101,14 @@ def _kind(city, q, probe, kind, prev):
             full = gh.hotel(h["propertyToken"], check_in=probe, nights=1, adults=adults)
         except Exception:
             continue
-        opts = _options(full, rooms.fits if kind == "h" else _hotel_ok)
-        if not opts:
-            continue
+        opts = _options(full, rooms.fits if kind == "h" else _hotel_ok, rej)
         base = _total(h)
         for o in opts:
             o["f"] = round(o["p"] / base, 3)
+        if kind == "o":
+            opts = [o for o in opts if o["f"] <= HOTEL_F]
+        if not opts:
+            continue
         found.append({"n": h["name"], "t": h["propertyToken"], "r": h.get("overallRating"), "rc": h.get("reviewsCount"),
                       "cls": h.get("hotelClass"), "p0": base, "opt": _merge(opts, old.get(h["propertyToken"], {}).get("opt")),
                       "pmin": min(o["p"] for o in opts)})
@@ -115,13 +121,15 @@ def _kind(city, q, probe, kind, prev):
             p["cal"] = None
         if p["cal"]:
             out.append(p)
-    return out, {"checked": checked, "fit": len(found)}
+    return out, {"checked": checked, "fit": len(found), "rej": sorted(rej)[:40]}
 
 
 def _apts(q, probe):
     hs = _gh().search(q, check_in=probe, nights=2, adults=2, property_mode="vacation_rentals", min_bathrooms=1,
                       sort_by="lowest_price", max_results=20)
-    hs = [h for h in hs if h.get("propertyToken") and _total(h) and (h.get("overallRating") or 5) >= MIN_RATING]
+    shared = lambda h: rooms.parse(f"{h.get('name') or ''} {h.get('listedBy') or ''}")[0] is False
+    hs = [h for h in hs if h.get("propertyToken") and _total(h) and (h.get("overallRating") or 5) >= MIN_RATING
+          and not shared(h) and (h.get("sleeps") or 2) <= 8]
     out = []
     for h in hs[:KEEP + 2]:
         if len(out) >= KEEP:
