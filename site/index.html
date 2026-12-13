@@ -53,7 +53,7 @@ nav a:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
     <div class="kpis" id="kpis"></div>
   </div>
   <nav aria-label="Bereiche"><div class="wrap" id="tabs">
-    <a href="#start">Überblick</a><a href="#termin">Fester Termin</a><a href="#flexibel">Flexibel suchen</a><a href="#multi">Multistopp · Studentenspecial</a><a href="#unterkunft">Unterkünfte</a><a href="#stopps">Zwischenstopps</a><a href="#info">So funktioniert's</a>
+    <a href="#start">Überblick</a><a href="#termin">Fester Termin</a><a href="#flexibel">Flexibel suchen</a><a href="#lastminute">Last Minute</a><a href="#multi">Multistopp · Studentenspecial</a><a href="#unterkunft">Unterkünfte</a><a href="#stopps">Zwischenstopps</a><a href="#info">So funktioniert's</a>
   </div></nav>
 </header>
 
@@ -291,6 +291,48 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   <div class="card" id="dCard"><div id="dSum"></div><div class="hint" id="dInfo"></div><div id="dRes"></div></div>
   <div class="card" id="mCard"><div id="mSum"></div><div class="hint" id="mInfo"></div><div id="mRes"></div>
     <p class="mini" style="margin-top:12px">0 Nächte = Umsteigen am selben Tag auf getrennten Tickets: eingeplant sind mind. 2½ h Puffer (5 h bei Flughafenwechsel, z. B. Stansted → Gatwick, 2 h vom Bahnhof zum Flughafen). Verpasst du wegen Verspätung den Anschluss, trägst du das Risiko selbst.</p></div>
+</section>
+
+<!-- Last Minute -->
+<section class="view" id="v-lastminute">
+  <style>
+  .lmd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;border-top:1px solid var(--line);padding:10px 0;align-items:center}
+  .lmd.top{box-shadow:inset 4px 0 0 var(--good);padding-left:12px}
+  .lmd .pp{font-weight:700;font-size:20px}
+  .tag.ch{background:var(--sun);color:#1d1600}
+  .lmscroll{overflow-x:auto}
+  .lmt{border-collapse:collapse;font-size:14px;min-width:100%}
+  .lmt th,.lmt td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  .lmt th:first-child,.lmt td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
+  .lmt th{font-size:12px;color:var(--mute);font-weight:600}
+  .lmt td.b{font-weight:700;color:var(--good)}.lmt td.na{color:var(--mute)}
+  </style>
+  <div class="card">
+    <h2>Last Minute · Restplätze</h2>
+    <p class="hint">Einfache Flüge der nächsten Tage zwischen Gran Canaria und sechs Flughäfen rund um Kiel – inklusive Weiterfahrt nach Kiel. Die nächsten 7 Tage prüft der Radar bei jedem Lauf (alle 4 Stunden), bis 21 Tage zweimal täglich. Ferienflieger wie Condor, TUIfly oder Corendon sind dabei.</p>
+    <div class="seg" id="lmDir"><button type="button" data-v="home" class="on">Zurück nach Kiel</button><button type="button" data-v="out">Hin nach Gran Canaria</button></div>
+    <form id="lmForm" class="row" style="align-items:flex-end;margin-top:10px" onsubmit="return false">
+      <label class="f">Zeitraum<select id="lmDays"><option value="7">nächste 7 Tage</option><option value="14" selected>nächste 14 Tage</option><option value="21">nächste 21 Tage</option></select></label>
+      <label class="f">Personen<select id="lmPax"></select></label>
+      <label class="c"><input type="checkbox" id="lmDT"> Deutschlandticket (Regionalzüge gratis)</label>
+    </form>
+    <div class="chips" id="lmAps" style="margin-top:8px"></div>
+  </div>
+  <div class="card"><h2 id="lmH">Günstigster Weg je Tag</h2><p class="mini" id="lmInfo"></p><div id="lmBest"></div></div>
+  <div class="card"><h2>Alle Flughäfen im Vergleich</h2><p class="mini">Preis pro Person inklusive Weiterfahrt (Richtwert). Grün ist der günstigste Tag je Flughafen, „–“ heißt: kein Flug oder noch nicht geprüft.</p><div class="lmscroll" id="lmTab"></div></div>
+  <div class="card"><h2>Veranstalter-Restplätze selbst prüfen</h2>
+    <p class="mini">Reiseveranstalter verkaufen übrige Plätze aus ihren Kontingenten als „Nur Flug“, oft mit Aufgabegepäck. Für diese Angebote gibt es keine offene Schnittstelle, deshalb hier die direkten Wege. Preise oben gelten ohne Aufgabegepäck.</p>
+    <div class="links">
+      <a href="https://www.tuifly.com/" target="_blank" rel="noopener">TUIfly ↗</a>
+      <a href="https://www.condor.com/de-de/buchen/angebote/eintagsfliegen/" target="_blank" rel="noopener">Condor-Angebote ↗</a>
+      <a href="https://www.corendonairlines.com/" target="_blank" rel="noopener">Corendon ↗</a>
+      <a href="https://www.schauinsland-reisen.de/" target="_blank" rel="noopener">schauinsland-reisen ↗</a>
+      <a href="https://www.alltours.de/" target="_blank" rel="noopener">alltours ↗</a>
+      <a href="https://www.5vorflug.de/" target="_blank" rel="noopener">5vorFlug ↗</a>
+      <a href="https://www.holidaycheck.de/" target="_blank" rel="noopener">HolidayCheck ↗</a>
+      <a href="https://www.ab-in-den-urlaub.de/flug/europa/spanien/gran-canaria" target="_blank" rel="noopener">ab-in-den-urlaub ↗</a>
+    </div>
+  </div>
 </section>
 
 <!-- Unterkünfte -->
@@ -920,6 +962,42 @@ async function renderMulti(){
 }
 $('#mForm').addEventListener('change',e=>{if(e.target.closest('#mCities')||e.target.closest('#dCities'))return;if(e.target.closest('.slot'))slotChange(e);else renderMulti()});
 
+// ---------- Last Minute ----------
+const LMN={HAM:'Hamburg',HAJ:'Hannover',BER:'Berlin',DUS:'Düsseldorf',CPH:'Kopenhagen',BLL:'Billund'};
+const CHARTER=new Set(['DE','X3','DI','XC','XR','4Y','SR','XQ','QS','E4','TB','BY','OR','6B']);   // Ferienflieger (IATA)
+let lmDir=store.get('lmdir','home'),lmAp=new Set(store.get('lmaps',[]));
+// Weiterfahrt Flughafen ⇄ Kiel: günstigste Option (mit Deutschlandticket auch Regionalzüge für 0 €)
+function lmX(a,dt){return (D.lm?.kiel?.[a]||[]).filter(o=>!o[4]||dt).map(o=>({m:o[0],min:o[1],c:o[4]?0:(o[2]+o[3])/2,dt:!!o[4]}))
+  .sort((x,y)=>x.c-y.c||x.min-y.min)[0]||null}
+function lmF(a,day){const r=lmDir==='home'?`${D.dest}-${a}`:`${a}-${D.dest}`,v=(a===D.home?D.direct[r]:LEGS?.[r])?.[day];
+  if(!v||!v[0])return null;const f=(v[2]||[])[0]||[];return {p:v[0],age:v[1],al:f[1],dep:f[3],arr:f[4]}}
+async function renderLM(){
+  $$('#lmDir button').forEach(b=>b.classList.toggle('on',b.dataset.v===lmDir));
+  const aps=D.lm?.aps||[];if(!lmAp.size)aps.forEach(a=>lmAp.add(a));
+  $('#lmAps').innerHTML=aps.map(a=>`<button type="button" data-a="${a}" class="${lmAp.has(a)?'on':''}">${esc(LMN[a]||a)}</button>`).join('');
+  $('#lmBest').innerHTML='<p class="mini">Lade …</p>';await getLegs();
+  const n=+$('#lmDays').value||14,pax=+$('#lmPax').value||1,dt=$('#lmDT').checked;store.set('lm',{n,pax,dt});
+  const days=[...Array(n)].map((_,i)=>add(D.today,i+1)),use=aps.filter(a=>lmAp.has(a)),cell={};
+  for(const d of days)for(const a of use){const f=lmF(a,d);if(!f)continue;const x=lmX(a,dt);(cell[d]??={})[a]={d,a,f,x,tot:f.p+(x?x.c:0)}}
+  const best=days.map(d=>Object.values(cell[d]||{}).sort((p,q)=>p.tot-q.tot)[0]).filter(Boolean),low=Math.min(...best.map(b=>b.tot));
+  const home=lmDir==='home';
+  $('#lmH').textContent=home?'Günstigster Weg zurück nach Kiel – je Tag':'Günstigster Weg nach Gran Canaria – je Tag';
+  const top=best.find(b=>b.tot===low);
+  $('#lmInfo').innerHTML=best.length?`Günstigster Tag: <b>${fDL(top.d)} · ${fP(top.tot)}</b> ${home?'über':'ab'} ${esc(LMN[top.a]||top.a)}. Pro Person: Flug + Weiterfahrt ${home?'nach':'ab'} Kiel (Richtwert).`:'';
+  $('#lmBest').innerHTML=best.length?best.map(b=>{const ch=CHARTER.has(b.f.al),x=b.x;
+    return `<div class="lmd ${b.tot===low?'top':''}"><div><b>${fDL(b.d)}</b> · ${home?'nach':'ab'} ${esc(LMN[b.a]||b.a)}${ch?' <span class="tag ch">Ferienflieger</span>':''}
+      <div class="mini">${esc(al(b.f.al)||'')} ${esc(b.f.dep||'')}–${esc(b.f.arr||'')} · ${home?`LPA → ${b.a}`:`${b.a} → LPA`} · Flug ${fP(b.f.p)}${x?` · ${esc(x.m)} ${x.c?`ca. ${fP(x.c)}`:'0 €'}, ${dur(x.min)}`:''} · geprüft ${fAge(b.f.age)}</div></div>
+      <div style="text-align:right"><span class="pp">${fP(b.tot)}</span><div class="mini">${pax>1?`${fP(b.tot*pax)} für ${pax}`:'p. P.'}</div>
+      <a href="${gLink(home?[D.dest]:[b.a],home?[b.a]:[D.dest],b.d,pax)}" target="_blank" rel="noopener" class="mini">Flug prüfen ↗</a></div></div>`}).join('')
+    :'<div class="empty">Für diesen Zeitraum liegen noch keine Preise vor. Der Radar prüft die nahen Tage bei jedem Lauf.</div>';
+  const mn={};for(const a of use){const xs=days.map(d=>cell[d]?.[a]?.tot).filter(v=>v!=null);mn[a]=xs.length?Math.min(...xs):null}
+  $('#lmTab').innerHTML=`<table class="lmt"><tr><th>Tag</th>${use.map(a=>`<th>${esc(LMN[a]||a)}</th>`).join('')}</tr>${days.map(d=>`<tr><td>${fD(d)}</td>${use.map(a=>{const o=cell[d]?.[a];
+    return o?`<td class="${o.tot===mn[a]?'b':''}" title="${esc(`${al(o.f.al)||''} ${o.f.dep||''} · Flug ${fP(o.f.p)}`)}">${fP(o.tot)}</td>`:'<td class="na">–</td>'}).join('')}</tr>`).join('')}</table>`;
+}
+$('#lmDir').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lmDir=b.dataset.v;store.set('lmdir',lmDir);renderLM()});
+$('#lmAps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;lmAp.has(a)?lmAp.delete(a):lmAp.add(a);if(!lmAp.size)lmAp.add(a);store.set('lmaps',[...lmAp]);renderLM()});
+$('#lmForm').addEventListener('change',renderLM);
+
 // ---------- Unterkünfte ----------
 let uCat=store.get('ucat','*');
 const nN=n=>`${n} ${n===1?'Nacht':'Nächte'}`, nP=n=>`${n} ${n===1?'Person':'Personen'}`;
@@ -1029,11 +1107,12 @@ function header(){
 }
 function route(){
   const [v,a,b,c]=(location.hash.slice(1)||'start').split('/');
-  view=['start','termin','flexibel','multi','unterkunft','stopps','info'].includes(v)?v:'start';
+  view=['start','termin','flexibel','lastminute','multi','unterkunft','stopps','info'].includes(v)?v:'start';
   $$('#tabs a').forEach(x=>x.classList.toggle('on',x.getAttribute('href')==='#'+view));
   $$('section.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+view));
   document.body.classList.toggle('compact',view!=='start');
   if(view==='termin'){if(a!==undefined)$('#tOut').value=a||'';if(b!==undefined)$('#tRet').value=b||'';renderTermin()}
+  else if(view==='lastminute')renderLM();
   else if(view==='unterkunft'){if(a){$('#uCity').value=decodeURIComponent(a);if(!$('#uCity').value)$('#uCity').value='*'}if(b)$('#uFrom').value=b;if(c)$('#uN').value=c;renderStay()}
   else if(view==='flexibel')renderFlex();else if(view==='multi')renderMulti();else if(view==='stopps')renderStops();else if(view==='info')renderInfo();else renderStart();
   if(a!==undefined)scrollTo({top:document.querySelector('nav').offsetTop})
@@ -1045,8 +1124,9 @@ fetch('data/core.json').then(r=>r.json()).then(j=>{
   for(const h of D.hubs){HUBN[h.name]=h;for(const a of h.airports)HUB[a]=h.name}
   for(const [a,b,mode,min,lo,hi,url] of D.ground||[]){(GN[a]??=[]).push({to:b,mode,min,lo,hi,url});(GN[b]??=[]).push({to:a,mode,min,lo,hi,url})}
   for(const h of [...D.holidays].sort((x,y)=>(x.reg==='DE-SH'?0:1)-(y.reg==='DE-SH'?0:1))){let d=h.from;while(d<=h.to){if(!HOL.has(d))HOL.set(d,`${h.name}${h.reg&&h.reg!=='DE'&&h.reg!=='DE-SH'?' ('+h.reg.slice(3)+')':''}`);d=add(d,1)}}
-  [$('#tPax'),$('#fPax'),$('#mPax'),$('#uPax')].forEach(paxOpts);
+  [$('#tPax'),$('#fPax'),$('#mPax'),$('#uPax'),$('#lmPax')].forEach(paxOpts);
   const pax=store.get('pax',2),T=store.get('termin',{}),F=store.get('flex',{});
+  {const L=store.get('lm',{});if(L.n)$('#lmDays').value=L.n;$('#lmPax').value=L.pax||pax;$('#lmDT').checked=!!L.dt}
   $('#tPax').value=T.pax||pax;$('#fPax').value=F.pax||pax;
   const nextSH=(D.insights.windows||[])[0];
   $('#tOut').value=T.o&&T.o>D.today?T.o:(nextSH?.out?.[1]||'');$('#tRet').value=T.rt&&T.rt>D.today?T.rt:(nextSH?.ret?.[1]||'');

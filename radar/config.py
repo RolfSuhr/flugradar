@@ -23,8 +23,9 @@ FRESH = {
     "ret": [(60, 4), (120, 7), (999, 14)],
     "out": [(60, 7), (999, 14)],
     "hop": [(60, 7), (999, 14)],
+    "lm": [(7, 0.15), (21, 0.5)],      # Last Minute: nächste 7 Tage bei jedem Lauf, bis 21 Tage zweimal täglich
 }
-WEIGHT = {"direct": 3.0, "ret": 1.0, "out": 1.0, "hop": 1.0}
+WEIGHT = {"direct": 3.0, "ret": 1.0, "out": 1.0, "hop": 1.0, "lm": 2.0}
 MIN_SHARE = 0.15         # jede Art mit fälligen Abfragen bekommt mind. 15 % eines Laufs (keine verhungert)
 
 NIGHTS = (2, 5)           # Nächte am Zwischenstopp
@@ -33,6 +34,19 @@ NIGHTS = (2, 5)           # Nächte am Zwischenstopp
 # (z. B. Gran Canaria → Stadt X → Mallorca → Hamburg). Weitere Flughäfen einfach ergänzen.
 HOPS = ["PMI"]
 H_HOP = 180
+
+# Last Minute / Restplätze: einfache Flüge Gran Canaria ⇄ Flughäfen rund um Kiel (max. 7 je Suche)
+LM = ["HAM", "HAJ", "BER", "DUS", "CPH", "BLL"]
+H_LM = 21
+# Weiterfahrt Flughafen ⇄ Kiel (Richtwerte): [Verkehrsmittel, Minuten, € von, € bis, nur mit Deutschlandticket (dann 0 €)]
+KIEL = {
+    "HAM": [["Kielius-Bus", 75, 19, 23, 0], ["Regionalzüge über Hamburg Hbf", 105, 0, 0, 1]],
+    "HAJ": [["Bahn IC/ICE über Hamburg", 180, 25, 60, 0], ["Regionalzüge", 280, 0, 0, 1]],
+    "BER": [["Bahn ICE/IC über Hamburg", 240, 30, 70, 0], ["Regionalzüge", 360, 0, 0, 1]],
+    "DUS": [["Bahn ICE/IC über Hamburg", 300, 40, 90, 0]],
+    "CPH": [["Bahn über Fredericia/Flensburg", 330, 40, 100, 0]],
+    "BLL": [["Bus nach Vejle + Bahn über Flensburg", 290, 40, 80, 0]],
+}
 
 # Strecken, die im Routen-Datensatz noch fehlen (Ryanair ab 30.03.2027)
 EXTRA_ROUTES = [("ALC", "LBC", "Ryanair"), ("LBC", "ALC", "Ryanair")]

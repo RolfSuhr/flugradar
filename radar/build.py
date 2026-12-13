@@ -128,6 +128,7 @@ def main():
         "airports": {k: v for k, v in sub["ap"].items()}, "airlines": names, "hubs": hubs, "holidays": hol,
         "direct": D, "insights": ins, "health": {**_health(runs, D, legs, now), "stays": _stays_health(store)},
         "ground": [list(x) for x in ground.LINKS],
+        "lm": {"aps": C.LM, "kiel": C.KIEL, "h": C.H_LM},
         "model": {"backtest": bt, "cases": (tab.get(()) or [0])[0], "h": predict.H,
                   "ladder": {r: {al: sorted(int(k) for k, n in v.items() if n >= 2)
                                  for al, v in lad[r].items()} for r in direct}},
