@@ -1,0 +1,29 @@
+{
+ "url": "https://www.google.com/travel/flights?tfs=CBwQAhogEgoyMDI3LTAyLTExKABqBwgBEgNIQU1yBwgBEgNMUEFAAUgBcAGYAQI&hl=de&gl=DE&curr=EUR",
+ "flights": [
+  {
+   "o": "HAM",
+   "d": "LPA",
+   "p": 293.0,
+   "al": "DE",
+   "an": "Condor",
+   "fn": "DE1518",
+   "dep": "09:00",
+   "arr": "13:15",
+   "dur": 315,
+   "cur": "EUR"
+  },
+  {
+   "o": "HAM",
+   "d": "LPA",
+   "p": 370.0,
+   "al": "EW",
+   "an": "Eurowings",
+   "fn": "EW7266",
+   "dep": "11:35",
+   "arr": "15:35",
+   "dur": 300,
+   "cur": "EUR"
+  }
+ ]
+}

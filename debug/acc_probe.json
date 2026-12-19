@@ -1,0 +1,583 @@
+{
+ "Valencia": {
+  "ok": true,
+  "hostels": [
+   {
+    "n": "Red Nest Hostel Valencia",
+    "p": 13.36,
+    "rooms": [
+     [
+      "Zweibettzimmer mit Gemeinschaftsbad",
+      36.98
+     ],
+     [
+      "Doppelzimmer mit 1 Doppelbett und Gemeinschaftsbad",
+      40.34
+     ],
+     [
+      "Doppelzimmer privat (Gemeinschaftsbad)",
+      47.69
+     ]
+    ],
+    "src": [
+     "Hostelworld",
+     "Booking.com",
+     "Super.com",
+     "CHECK24.es",
+     "Vio.com",
+     "Reserving",
+     "Hotelsnest.com",
+     "Expedia.com"
+    ]
+   },
+   {
+    "n": "Cozy Nook",
+    "p": 14.9,
+    "rooms": [
+     [
+      "EIN",
+      16.49
+     ]
+    ],
+    "src": [
+     "Booking.com",
+     "Hostelworld",
+     "Hostelworld"
+    ]
+   },
+   {
+    "n": "UP! Hostel",
+    "p": 15.08,
+    "rooms": [
+     [
+      "Gemischtes Mehrbettzimmer für 16 Personen",
+      22
+     ],
+     [
+      "Frauen-Mehrbettzimmer (16 Personen)",
+      22
+     ],
+     [
+      "Mehrbettzimmer für Frauen mit 8 Betten",
+      24
+     ],
+     [
+      "Gemischter Raum für 8 Personen",
+      24
+     ]
+    ],
+    "src": [
+     "UP HOSTEL VALENCIA",
+     "Booking.com",
+     "Agoda",
+     "Bluepillow.com",
+     "Hotels.com",
+     "Hostelworld",
+     "Reserving",
+     "Hostelworld"
+    ]
+   },
+   {
+    "n": "River Hostel",
+    "p": 15.26,
+    "rooms": [
+     [
+      "Gemeinschafts-Schlafsaal, gemischter Schlafsaal, Gemeinschaftsbad (12 Personen Etagenbetten/Liter)",
+      15.39
+     ],
+     [
+      "Gemeinschafts-Schlafsaal, gemischter Schlafsaal, Gemeinschaftsbad (10 Etagenbetten/Liter)",
+      17.21
+     ],
+     [
+      "Gemeinschafts-Schlafsaal, gemischter Schlafsaal, Gemeinschaftsbad (8 Personen Etagenbetten/Liter)",
+      19.03
+     ],
+     [
+      "Zimmer, nur für Frauen, Gemeinschaftsbad",
+      22.64
+     ]
+    ],
+    "src": [
+     "Hostelworld",
+     "Booking.com",
+     "Hotels.com",
+     "Trip.com",
+     "Bluepillow.com",
+     "Hotels.com"
+    ]
+   }
+  ],
+  "cal_n": 264,
+  "cal_last": "2027-09-30",
+  "secs": 2.7
+ },
+ "London": {
+  "ok": true,
+  "hostels": [
+   {
+    "n": "Kensal Green Backpackers",
+    "p": 10.37,
+    "rooms": [
+     [
+      "Basic Doppelzimmer mit Gemeinschaftsbad",
+      45.93
+     ],
+     [
+      "Basic Doppelzimmer, Gemeinschaftsbad",
+      45.93
+     ],
+     [
+      "Basic-Vierbettzimmer, Gemeinschaftsbad",
+      60.49
+     ]
+    ],
+    "src": [
+     "Trip.com",
+     "Booking.com",
+     "Super.com",
+     "Hostelworld",
+     "Expedia.com",
+     "Hotels.com",
+     "Hostelworld"
+    ]
+   },
+   {
+    "n": "Phoenix Hostel",
+    "p": 11.17,
+    "rooms": [
+     [
+      "Gemischter Schlafsaal mit 19 Betten",
+      14.53
+     ],
+     [
+      "Gemischter Schlafsaal mit 8 Betten",
+      15.49
+     ],
+     [
+      "Gemischter Schlafsaal mit 15 Betten",
+      16.46
+     ],
+     [
+      "Schlafsaal mit 6 Betten (gemischt)",
+      21.31
+     ],
+     [
+      "7-Bett-Schlafsaal nur für Frauen",
+      21.65
+     ]
+    ],
+    "src": [
+     "Booking.com",
+     "Hostelworld",
+     "Trip.com",
+     "Hostelworld"
+    ]
+   },
+   {
+    "n": "Smart Russell Square",
+    "p": 12.32,
+    "rooms": [
+     [
+      "Einzelbett im gemischten 12-Bett-Schlafsaal mit Gemeinschaftsbad (18-45 Jahre) ",
+      14.48
+     ]
+    ],
+    "src": [
+     "Smart Russell Square",
+     "Bluepillow.com",
+     "Booking.com",
+     "Trip.com",
+     "Hostelworld",
+     "Booking.com"
+    ]
+   },
+   {
+    "n": "Exmouth Arms",
+    "p": 12.72,
+    "rooms": [
+     [
+      "Gemischter Schlafsaal mit 8 Betten",
+      15.58
+     ],
+     [
+      "Premier-Schlafsaal mit 9 Betten (gemischt)",
+      15.58
+     ],
+     [
+      "Gemischter Schlafsaal mit 6 Betten",
+      16.92
+     ],
+     [
+      "Budget Doppelzimmer",
+      85.4
+     ],
+     [
+      "Doppelzimmer",
+      87.21
+     ],
+     [
+      "Privates 6-Bett-Zimmer",
+      99.44
+     ],
+     [
+      "Privates 6-Bett-Zimmer",
+      101.53
+     ],
+     [
+      "Gemischter Schlafsaal mit 8 Betten",
+      122.0
+     ],
+     [
+      "Privates 8-Bett-Zimmer",
+      124.55
+     ],
+     [
+      "Privater Schlafsaal mit 9 Betten",
+      137.27
+     ],
+     [
+      "Privates Premier-Zimmer mit 9 Betten",
+      140.11
+     ]
+    ],
+    "src": [
+     "The Exmouth Arms, Euston (PUBLOVE)",
+     "Hostelworld",
+     "Booking.com",
+     "trivago DEALS",
+     "Expedia.com",
+     "Super.com",
+     "Hotels.com",
+     "klook"
+    ]
+   }
+  ],
+  "cal_n": 64,
+  "cal_last": "2027-03-16",
+  "secs": 4.5
+ },
+ "Dublin": {
+  "ok": true,
+  "hostels": [
+   {
+    "n": "Jacobs Inn",
+    "p": 11.89,
+    "rooms": [
+     [
+      "Kapsel in einem Schlafsaal mit 10-12 Betten",
+      15.07
+     ],
+     [
+      "Kapsel in einem 8-Bett-Schlafsaal",
+      16.37
+     ],
+     [
+      "Kapsel in einem 10-Bett-Frauenschlafsaal",
+      16.57
+     ],
+     [
+      "Kapsel in einem Schlafsaal mit 4-6 Betten",
+      21.7
+     ],
+     [
+      "Kapsel im 4-Bett-Frauenschlafsaal",
+      23.9
+     ],
+     [
+      "Deluxe Zweibettzimmer mit eigenem Bad",
+      58.94
+     ],
+     [
+      "Deluxe Doppelzimmer mit eigenem Bad",
+      58.94
+     ],
+     [
+      "Privater Schlafsaal mit 4 Schlafsälen",
+      61.51
+     ],
+     [
+      "4-Bett-Frauenschlafsaal",
+      67.77
+     ],
+     [
+      "Gemischter Schlafsaal mit 4 Betten",
+      74.03
+     ],
+     [
+      "Zweibettzimmer mit eigenem Bad",
+      83.16
+     ],
+     [
+      "Doppelzimmer mit eigenem Bad",
+      83.16
+     ],
+     [
+      "Gemischter Schlafsaal mit 8 Betten und eigenem Bad",
+      92.83
+     ],
+     [
+      "4-Bett-Frauenschlafsaal",
+      95.62
+     ],
+     [
+      "Privater 4-Pod-Raum",
+      104.46
+     ],
+     [
+      "Gemischter Schlafsaal mit 10 Betten und eigenem Bad",
+      106.78
+     ],
+     [
+      "Gemischter Schlafsaal mit 12 Betten und eigenem Bad",
+      117.45
+     ],
+     [
+      "10er-Schlafsaal für Frauen",
+      117.45
+     ],
+     [
+      "Privater 8-Pod-Raum",
+      130.94
+     ],
+     [
+      "Privater Raum mit 10 Kapseln",
+      150.66
+     ],
+     [
+      "Privater Raum mit 12 Kapseln",
+      165.73
+     ],
+     [
+      "10er-Schlafsaal für Frauen",
+      165.73
+     ]
+    ],
+    "src": [
+     "LATROUPE Jacobs Inn Dublin Hostel",
+     "Booking.com",
+     "Hostelworld",
+     "Super.com",
+     "Expedia.com",
+     "Kiwi.com",
+     "Travelocity.com",
+     "Catchit.com"
+    ]
+   },
+   {
+    "n": "Abigails Hostel",
+    "p": 11.94,
+    "rooms": [
+     [
+      "1 Bett im gemischten 12-Bett-Schlafsaal mit einem Badezimmer",
+      11.94
+     ],
+     [
+      "1 Bett im Schlafsaal für Frauen mit 10 Betten und eigenem Bad",
+      12.49
+     ],
+     [
+      "1 Bett im gemischten Schlafsaal mit 10 Betten und eigenem Bad",
+      12.49
+     ],
+     [
+      "Dreibettzimmer",
+      52.02
+     ],
+     [
+      "Doppelzimmer mit eigenem Bad",
+      54.15
+     ],
+     [
+      "Dreibettzimmer",
+      54.76
+     ],
+     [
+      "Doppelzimmer mit eigenem Badezimmer",
+      54.77
+     ],
+     [
+      "Zweibettzimmer mit eigenem Bad",
+      54.77
+     ],
+     [
+      "Zweibettzimmer",
+      56.99
+     ],
+     [
+      "Doppelzimmer mit eigenem Bad",
+      56.99
+     ],
+     [
+      "Dreibettzimmer mit eigenem Bad",
+      62.18
+     ],
+     [
+      "Zimmer mit mehreren Betten (privater Schlafsaal mit 6 Betten und eigenem Bad)",
+      70.87
+     ],
+     [
+      "Gemischter Schlafsaal mit 6 Betten",
+      77.94
+     ]
+    ],
+    "src": [
+     "Abigails Hostel",
+     "Booking.com",
+     "Hostelworld",
+     "Super.com",
+     "Kiwi.com",
+     "Expedia.com",
+     "Hotels.com"
+    ]
+   },
+   {
+    "n": "Ashfield Hostel",
+    "p": 13.17,
+    "rooms": [
+     [
+      "Standard Zweibettzimmer mit eigenem Bad",
+      60.06
+     ],
+     [
+      "Standard-Doppelzimmer mit eigenem Bad",
+      60.06
+     ],
+     [
+      "Standard Zweibettzimmer mit eigenem Bad",
+      60.18
+     ],
+     [
+      "Standard-Doppelzimmer mit eigenem Bad",
+      60.18
+     ],
+     [
+      "Standard Dreibettzimmer mit eigenem Bad",
+      60.81
+     ],
+     [
+      "Standard Dreibettzimmer mit eigenem Bad",
+      60.92
+     ]
+    ],
+    "src": [
+     "Ashfield Hostel",
+     "Agoda",
+     "Booking.com",
+     "Hostelworld",
+     "Bluepillow.com",
+     "Super.com",
+     "Expedia.com",
+     "Hotels.com"
+    ]
+   },
+   {
+    "n": "Generator Dublin",
+    "p": 14.1,
+    "rooms": [
+     [
+      "Privater Schlafsaal mit 4 Betten und Gemeinschaftsbad",
+      56.28
+     ],
+     [
+      "Privater Schlafsaal mit 4 Betten und Gemeinschaftsbad",
+      56.38
+     ],
+     [
+      "Deluxe-Zimmer mit Kingsize-Bett",
+      80.17
+     ],
+     [
+      "Privates 5-Bett-Zimmer – mit eigenem Bad",
+      83.54
+     ],
+     [
+      "Privates 5-Bett-Zimmer – mit eigenem Bad",
+      83.7
+     ],
+     [
+      "Privates 6-Bett-Zimmer – Gemeinschaftsbad",
+      84.42
+     ],
+     [
+      "Privates 6-Bett-Zimmer – Gemeinschaftsbad",
+      84.58
+     ],
+     [
+      "Privates 4-Bett-Zimmer",
+      87.93
+     ],
+     [
+      "Privates 4-Bett-Zimmer",
+      88.1
+     ],
+     [
+      "Deluxe-Zimmer mit Kingsize-Bett",
+      90.22
+     ],
+     [
+      "Privatzimmer mit 6 Betten und eigenem Bad",
+      100.25
+     ],
+     [
+      "Privatzimmer mit 6 Betten und eigenem Bad",
+      100.44
+     ],
+     [
+      "Privates 8-Bett-Zimmer",
+      112.55
+     ],
+     [
+      "Privates 8-Bett-Zimmer – Gemeinschaftsbad",
+      112.55
+     ],
+     [
+      "Privates 8-Bett-Zimmer – Gemeinschaftsbad",
+      112.77
+     ],
+     [
+      "Privates 8-Bett-Zimmer",
+      112.77
+     ],
+     [
+      "Privates 6-Bett-Frauenzimmer",
+      113.96
+     ],
+     [
+      "Privates 6-Bett-Frauenzimmer",
+      116.3
+     ],
+     [
+      "Familienzimmer für 4 Personen",
+      123.34
+     ],
+     [
+      "Familienzimmer für 4 Personen",
+      139.29
+     ],
+     [
+      "Privates Zimmer mit 10 Betten",
+      140.69
+     ],
+     [
+      "Privates Zimmer mit 10 Betten",
+      140.97
+     ]
+    ],
+    "src": [
+     "Generator Dublin",
+     "Booking.com",
+     "Agoda",
+     "Trip.com",
+     "Expedia.com",
+     "Super.com",
+     "Hotels.com",
+     "Travelocity.com"
+    ]
+   }
+  ],
+  "cal_n": 306,
+  "cal_last": "2027-11-08",
+  "secs": 3.9
+ }
+}
