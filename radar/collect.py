@@ -109,6 +109,16 @@ def _debug(store, today):
     (p / "payload.json").write_text(json.dumps(inner, ensure_ascii=False, default=str))
     (p / "flights.json").write_text(json.dumps({"url": google.url((C.HOME,), (C.DEST,), day), "flights": fl},
                                                ensure_ascii=False, indent=1))
+    # Ganze Seite + Übersicht aller eingebetteten Datenblöcke (prüfen, wo die Flüge stehen)
+    import gzip, re
+    from fli.search.client import get_client
+    r = get_client().get(google.url((C.HOME,), (C.DEST,), day), impersonate="chrome", allow_redirects=True)
+    html = r.text
+    (p / "page.html.gz").write_bytes(gzip.compress(html.encode()))
+    keys = [(m.group(1), len(m.group(0))) for m in re.finditer(r"AF_initDataCallback\(\{key: '([^']+)'.*?\}\);", html, re.S)]
+    hits = {w: html.count(w) for w in ("Condor", "Eurowings", "LPA", "Gran Canaria", "€", "batchexecute", "GetShoppingResults")}
+    (p / "page_summary.json").write_text(json.dumps({"status": r.status_code, "final_url": str(r.url), "len": len(html),
+                                                     "blocks": keys, "hits": hits}, ensure_ascii=False, indent=1))
 
 
 def main():
