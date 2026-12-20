@@ -20,14 +20,21 @@ AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
 
 
 def _merged(e):
-    """Neueste Quelle je Strecke+Tag – Google (g) oder Aviasales (a) – plus neuere Ryanair-Tagespreise
-    → (flüge, zeitstempel, quelle)."""
-    tg, gl = (e.get("g") or [None, []])
-    ta, al_ = (e.get("a") or [None, []])
-    src = "g"
-    if ta and al_ and (tg is None or ta > tg):
-        tg, gl, src = ta, al_, "a"
+    """Neueste Quelle je Strecke+Tag – Google (g), Aviasales (a), Google-Kalender über SerpApi (s),
+    Browser-Sammler (b) – plus neuere Ryanair-Tagespreise → (flüge, zeitstempel, quelle).
+    Kalenderpreise ohne Flugdetails übernehmen Airline/Zeiten aus einer anderen Quelle mit gleichem Preis."""
+    tg, gl, src = None, [], "g"
+    for k in ("g", "a", "s", "b"):
+        x = e.get(k)
+        if x and (k == "g" or x[1]) and (tg is None or x[0] > tg):
+            tg, gl, src = x[0], x[1], k
     fl = [list(x) for x in (gl or [])]
+    if fl and not fl[0][1]:
+        for k in ("b", "a", "g"):
+            m = next((f for f in ((e.get(k) or [None, []])[1] or []) if f[1] and abs(f[0] - fl[0][0]) <= 1), None)
+            if k != src and m:
+                fl[0] = [fl[0][0], *m[1:]]
+                break
     r = e.get("r")
     if r and (tg is None or r[0] > tg or not any(x[1] == "FR" for x in fl)):
         fl = [x for x in fl if x[1] != "FR"]
@@ -241,6 +248,10 @@ def _health(runs, D, legs, now):
         "day": {k: sum(r.get(k, 0) for r in day_runs) for k in ("ok", "blocked", "fail")},
         "ryanair": next(({**r["ryanair"], "ts": r["ts"]} for r in reversed(runs) if r.get("ryanair")), None),
         "tp": next(({**r["tp"], "ts": r["ts"]} for r in reversed(runs) if (r.get("tp") or {}).get("calls")), None),
+        "serp": next(({**r["serp"], "ts": r["ts"]} for r in reversed(runs) if "left" in (r.get("serp") or {})), None),
+        "serpDay": sum((r.get("serp") or {}).get("calls", 0) for r in day_runs),
+        "inbox": next(({**r["inbox"], "ts": r["ts"]} for r in reversed(runs)
+                       if (r.get("inbox") or {}).get("cal") or (r.get("inbox") or {}).get("fl")), None),
         "runs": len(runs),
         "directDays": sum(1 for r in D.values() for v in r.values() if v[0]),
         "legDays": sum(1 for r in legs.values() for v in r.values() if v[0]),

@@ -1,0 +1,161 @@
+"""Lieferungen des Browser-Sammlers (Chrome-Erweiterung) einlesen – Branch `inbox`, Ordner in/.
+Übernommen wird nur Geprüftes: bekannte Strecke, einfach, 1 Person, EUR, plausibler Preis, Kalender nur Nonstop.
+Quelle 'b'. Frisch erfasste Kalendertage zählen für SerpApi als geprüft (spart Kontingent)."""
+import gzip, json, re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+from . import config as C
+
+AP, DAY, HM = re.compile(r"^[A-Z]{3}$"), re.compile(r"^\d{4}-\d{2}-\d{2}$"), re.compile(r"^\d{2}:\d{2}$")
+AL, FN = re.compile(r"^[A-Z0-9]{2}$"), re.compile(r"^[A-Z0-9]{2}\d{1,5}[A-Z]?$")
+KEEP_DEBUG = 10
+
+
+def _num(x, lo, hi):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and lo <= x <= hi
+
+
+def _ok_ctx(x):
+    """Suche passt zum Radar: einfach, 1 Erwachsener, Euro."""
+    return x.get("trip") == 2 and x.get("pax") == [1, 0, 0, 0] and x.get("cur") == "EUR"
+
+
+def _ts(at, now):
+    try:
+        t = datetime.strptime(str(at)[:16], "%Y-%m-%dT%H:%M")
+    except ValueError:
+        return now.strftime("%Y-%m-%dT%H:%MZ")
+    if t < now - timedelta(days=7):
+        return None                                   # zu alt (z. B. liegengebliebene Lieferung) → verwerfen
+    return min(t, now).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def _flight(f):
+    """[von, nach, preis, airline, flugnr, ab, an, dauer, name] → Radar-Format oder None."""
+    if not (isinstance(f, list) and len(f) >= 9):
+        return None
+    o, d, p, al, fn, dep, arr, dur, an = f[:9]
+    if not (isinstance(o, str) and AP.match(o) and isinstance(d, str) and AP.match(d) and _num(p, 5, 5000)
+            and isinstance(al, str) and AL.match(al) and isinstance(fn, str) and FN.match(fn)
+            and isinstance(dep, str) and HM.match(dep) and isinstance(arr, str) and HM.match(arr)
+            and _num(dur, 20, 1500)):
+        return None
+    return o, d, [round(float(p), 2), al, fn, dep, arr, int(dur), str(an or "")[:40]]
+
+
+def _insight(x):
+    if not isinstance(x, dict):
+        return None
+    v = x.get("v")
+    h = x.get("hist") or []
+    if not (isinstance(v, list) and len(v) == 5 and all(y is None or _num(y, 1, 9999) for y in v)):
+        return None
+    hist = [[int(t), float(p)] for t, p in h[:500] if _num(t, 1.5e12, 2.2e12) and _num(p, 5, 5000)] \
+        if isinstance(h, list) and all(isinstance(z, list) and len(z) == 2 for z in h[:500]) else []
+    lvl = x.get("lvl")
+    return {"lvl": lvl if isinstance(lvl, int) and 0 <= lvl <= 5 else None, "v": v, "hist": hist}
+
+
+def _debug(store, name, dbg):
+    p = Path(store) / "debug" / "browser"
+    p.mkdir(parents=True, exist_ok=True)
+    for i, x in enumerate(dbg[:5]):
+        if isinstance(x, dict):
+            (p / f"{name}-{i}.json").write_text(json.dumps({k: str(x.get(k) or "")[:300000]
+                                                            for k in ("m", "url", "href", "body", "text")},
+                                                           ensure_ascii=False))
+    for old in sorted(p.glob("*.json"), key=lambda q: q.stat().st_mtime)[:-KEEP_DEBUG]:
+        old.unlink()
+
+
+def run(store, inbox, st, pairs, rows, today, stats):
+    """Neue Lieferungen übernehmen → stats['inbox']."""
+    files = sorted((Path(inbox) / "in").glob("*.json.gz")) if inbox else []
+    seen = st.flags.setdefault("inbox", {})
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    for k in [k for k, t in seen.items() if t < (now - timedelta(days=90)).strftime("%Y-%m-%d")]:
+        del seen[k]                                   # Branch behält Lieferungen nur 30 Tage
+    s = {"files": 0, "cal": 0, "fl": 0, "ins": 0, "bad": 0, "test": 0}
+    lo, hi = (today + timedelta(days=1)).isoformat(), (today + timedelta(days=366)).isoformat()
+    direct = {(C.HOME, C.DEST), (C.DEST, C.HOME)}
+    sdone = st.flags.setdefault("serp", {}).setdefault("done", {})
+    for f in files:
+        if f.name in seen:
+            continue
+        seen[f.name] = now.strftime("%Y-%m-%d")
+        s["files"] += 1
+        try:
+            j = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
+            assert isinstance(j, dict) and j.get("v") == 1
+        except Exception:
+            s["bad"] += 1
+            continue
+        if j.get("test"):
+            s["test"] += 1
+            continue
+        ts = _ts(j.get("at"), now)
+        if not ts:
+            s["bad"] += 1
+            continue
+        od = datetime.strptime(ts, "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc).astimezone(ZoneInfo(C.TZ)).date().isoformat()
+        if isinstance(j.get("dbg"), list) and j["dbg"]:
+            _debug(store, f.name.split(".")[0], j["dbg"])
+        # Kalender: Tagesbestpreis (nur Nonstop-Suchen)
+        for c in j.get("cal") or []:
+            if not (isinstance(c, dict) and _ok_ctx(c) and c.get("stops") == 1 and (c.get("o"), c.get("d")) in pairs):
+                s["bad"] += 1
+                continue
+            o, d = c["o"], c["d"]
+            for x in c.get("days") or []:
+                if not (isinstance(x, list) and len(x) == 2 and isinstance(x[0], str) and DAY.match(x[0])
+                        and lo <= x[0] <= hi and _num(x[1], 5, 5000)):
+                    continue
+                day, p = x[0], round(float(x[1]), 2)
+                e = st.px.setdefault(f"{o}-{d}|{day}", {})
+                old = e.get("b")
+                if old and old[0] > ts:
+                    continue
+                if old and old[1] and old[1][0][1] and abs(old[1][0][0] - p) <= 1:
+                    e["b"] = [ts, old[1]]                         # gleicher Preis: Flugdetails behalten
+                else:
+                    e["b"] = [ts, [[p, "", "", "", "", 0, ""]]]
+                rows.append({"ts": ts, "src": "b", "o": o, "d": d, "day": day, "min": p, "al": "", "n": 1})
+                if (o, d) in direct:
+                    st.add_hist(f"{o}-{d}", day, od, p)
+                dd = sdone.setdefault(f"{o}-{d}", {})
+                dd[day] = max(dd.get(day, ""), ts)
+                s["cal"] += 1
+        # Suchergebnisse eines Tages: Nonstop-Flüge mit Airline + Zeiten (+ Googles Preis-Einschätzung)
+        for x in j.get("fl") or []:
+            if not (isinstance(x, dict) and _ok_ctx(x) and isinstance(x.get("day"), str) and DAY.match(x["day"])
+                    and lo <= x["day"] <= hi):
+                s["bad"] += 1
+                continue
+            day, by = x["day"], {}
+            for g in x.get("f") or []:
+                r = _flight(g)
+                if r and (r[0], r[1]) in pairs:
+                    by.setdefault((r[0], r[1]), {})[(r[2][2], r[2][3])] = r[2]
+            for (o, d), m in by.items():
+                fl = sorted(m.values(), key=lambda y: y[0])[:8]
+                e = st.px.setdefault(f"{o}-{d}|{day}", {})
+                if e.get("b") and e["b"][0] > ts:
+                    continue
+                e["b"] = [ts, fl]
+                rows.append({"ts": ts, "src": "b", "o": o, "d": d, "day": day, "min": fl[0][0], "al": fl[0][1], "n": len(fl)})
+                if (o, d) in direct:
+                    st.add_hist(f"{o}-{d}", day, od, fl[0][0])
+                    st.add_ladder(f"{o}-{d}", [{"p": y[0], "al": y[1]} for y in fl])
+                s["fl"] += 1
+            ins, io, idd = _insight(x.get("ins")), (x.get("ins") or {}).get("o"), (x.get("ins") or {}).get("d")
+            if ins and (io, idd) in pairs:
+                st.put_insight(ts, io, idd, day, ins)
+                if (io, idd) in direct:
+                    for t, v in ins["hist"]:
+                        hd = datetime.fromtimestamp(t / 1000, ZoneInfo(C.TZ)).date().isoformat()
+                        if hd < day:
+                            st.add_hist(f"{io}-{idd}", day, hd, v)
+                s["ins"] += 1
+    stats["inbox"] = s
+    return s

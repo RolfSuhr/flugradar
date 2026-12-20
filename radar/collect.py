@@ -4,7 +4,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from . import config as C, eurostat, google, holidays, plan, routes, ryanair, tp
+from . import config as C, eurostat, google, holidays, inbox, plan, routes, ryanair, serp, tp
 from .store import State, append_run, now_iso, read_runs, write_obs
 
 
@@ -138,6 +138,8 @@ def main():
     ap.add_argument("--workers", type=int, default=C.WORKERS)
     ap.add_argument("--debug", action="store_true")
     ap.add_argument("--no-ryanair", action="store_true")
+    ap.add_argument("--inbox", default="", help="Ordner mit Lieferungen des Browser-Sammlers (in/*.json.gz)")
+    ap.add_argument("--only-inbox", action="store_true", help="nur Lieferungen einlesen, nichts abfragen")
     a = ap.parse_args()
     store, t0, ts = Path(a.store), time.time(), now_iso()
     today = datetime.now(ZoneInfo(C.TZ)).date()
@@ -150,6 +152,12 @@ def main():
     rows = []
     try:
         G = plan.groups(hubs, sub)
+        pairs = {(x, y) for _, o, d in G for x in o for y in d if x != y}
+        inbox.run(store, a.inbox, st, pairs, rows, today, stats)
+        print(f"[inbox] {stats['inbox']}")
+        if a.only_inbox:
+            stats["mode"] = "inbox"
+            return
         q, due = plan.queue(G, st.px, today, now, a.budget)
         stats.update(planned=len(q), due=due, hubs=len(hubs))
         print(f"[plan] {len(q)} Suchen geplant, {due} fällig, {len(hubs)} Zwischenstopp-Städte")
@@ -176,6 +184,16 @@ def main():
         # Aviasales (offizielle Schnittstelle, braucht Schlüssel) – Ersatz, solange Google nichts liefert
         tp.run(G, st, sub.get("ap", {}), rows, ts, today, stats)
         print(f"[aviasales] {stats.get('tp')}")
+        # Google-Preiskalender über SerpApi (Kontingent gleichmäßig verteilt, wichtigste Zeitfenster zuerst)
+        sh = set()
+        for h in holidays.load(store, today):
+            if h.get("reg") == "DE-SH" and h.get("type") == "school":
+                d0 = date.fromisoformat(h["from"])
+                while d0.isoformat() <= h["to"]:
+                    sh.add(d0.isoformat())
+                    d0 += timedelta(days=1)
+        serp.run(G, st, rows, ts, today, stats, google_ok=stats.get("outage") is False, hol=sh)
+        print(f"[serpapi] {stats.get('serp')}")
         if a.debug:
             _debug(store, today)
     except Exception:

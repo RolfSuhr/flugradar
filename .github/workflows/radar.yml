@@ -17,6 +17,9 @@ on:
       only:
         description: "Unterkünfte nur für diese Städte (Komma-Liste, leer = fällige)"
         default: ""
+      mode:
+        description: "inbox = nur Lieferungen des Browser-Sammlers einlesen und Seite bauen"
+        default: ""
 
   push:
     branches: [main]
@@ -50,6 +53,14 @@ jobs:
           else echo "Branch-Abfrage fehlgeschlagen"; exit 1; fi
           echo "OBS_BEFORE=$(find store/obs -name '*.csv.gz' 2>/dev/null | wc -l)" >> "$GITHUB_ENV"
 
+      - name: Browser-Lieferungen holen (Branch inbox)
+        run: |
+          mkdir -p _inbox
+          if git ls-remote --exit-code --heads origin inbox >/dev/null 2>&1; then
+            git fetch -q --depth 1 origin inbox && git archive FETCH_HEAD | tar -x -C _inbox
+          fi
+          echo "Lieferungen: $(find _inbox -name '*.json.gz' | wc -l)"
+
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -60,12 +71,15 @@ jobs:
       - name: Preise sammeln
         env:
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}   # Aviasales-Schlüssel (Settings → Secrets → Actions)
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}                   # SerpApi-Schlüssel (Google-Preiskalender)
         run: >
-          python -m radar.collect --store store
+          python -m radar.collect --store store --inbox _inbox
+          ${{ inputs.mode == 'inbox' && '--only-inbox' || '' }}
           --budget "${{ inputs.budget || (github.event_name == 'push' && '200') || '500' }}"
           ${{ (inputs.debug == 'true' || github.event_name == 'push') && '--debug' || '' }}
 
       - name: Unterkünfte sammeln
+        if: inputs.mode != 'inbox'
         continue-on-error: true
         timeout-minutes: 15
         run: python -m radar.stays --store store --cities "${{ inputs.stays || '10' }}" --only "${{ inputs.only }}"

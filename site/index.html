@@ -37,7 +37,7 @@ button,input,select{font:inherit;font-size:16px}
 .kpi{background:rgba(255,255,255,.08);border-radius:12px;padding:8px 10px}
 .kpi b{display:block;font:600 clamp(18px,4.6vw,28px) Outfit,sans-serif;white-space:nowrap}
 .kpi span{font-size:12px;color:#cfe2ee;line-height:1.25;display:block}
-body.compact .band h1,body.compact .band .sub,body.compact .kpis,body.compact .warn{display:none}
+body.compact .band h1,body.compact .band .sub,body.compact .kpis,body.compact .warn,body.compact .note{display:none}
 body.compact .band{padding-top:12px}body.compact .band .brand{margin-bottom:12px}
 nav{position:sticky;top:0;z-index:5;background:var(--sea);border-top:1px solid rgba(255,255,255,.12)}
 nav .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
@@ -45,6 +45,7 @@ nav a{flex:none;color:#d6e6f0;text-decoration:none;padding:13px 14px;font:600 15
 nav a.on{color:#fff;border-color:var(--sun)}
 nav a:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
 .warn{background:#fff3cd;color:#5c4400;padding:10px 14px;border-radius:10px;margin:12px 0;font-size:15px}
+.note{background:#e6f2f4;color:#16495a;padding:10px 14px;border-radius:10px;margin:12px 0;font-size:15px}
 </style>
 <header class="band">
   <div class="wrap">
@@ -474,6 +475,9 @@ function links(o,d,day,pax,fr){
   return `<div class="links"><a href="${gLink([o],[d],day,pax)}" target="_blank" rel="noopener">Google Flights ↗</a><a href="${skyLink(o,d,day,pax)}" target="_blank" rel="noopener">Skyscanner ↗</a>${fr?`<a href="${frLink(o,d,day,pax)}" target="_blank" rel="noopener">Ryanair ↗</a>`:''}</div>`;
 }
 
+const SRC={a:'Aviasales-Suchen (Preise bis 2 Tage alt)',s:'Google-Preiskalender (über SerpApi)',b:'Google Flights (Browser-Sammler)'};
+const SRCS={a:'Aviasales, ',s:'Google-Kalender, ',b:'Google Flights, '};
+const srcNote=s=>SRC[s]?` · Quelle: ${SRC[s]}`:'';
 const NC={cache:'no-cache'};   // Daten immer beim Server nachfragen (sonst passt alte Datei nicht zur neuen Seite)
 let D=null, LEGS=null, legsP=null, HOL=new Map(), HUB={}, HUBN={}, GN={}, view='start';
 const OUT=()=>`${D.home}-${D.dest}`, RET=()=>`${D.dest}-${D.home}`;
@@ -595,7 +599,7 @@ function legCard(r,day,pax,title){
   const nb=[-3,-2,-1,0,1,2,3].map(k=>{const k2=add(day,k),pp=days[k2]?.[0];return `<button type="button" data-k="${k2}" data-r="${r}" class="${k===0?'cur':''} ${pp&&p&&pp<p-1?'cheaper':''}" ${k2<=D.today?'disabled':''}>${fD(k2).slice(0,2)} ${+k2.slice(8)}.<br><b>${pp?Math.round(pp):'–'}</b></button>`}).join('');
   return `<div class="card" data-leg="${r}" data-day="${day}">
     <div class="row" style="justify-content:space-between"><h3>${title}</h3>${h?`<span class="tag">${esc(h)}</span>`:''}</div>
-    <div class="mini">${fDL(day)} · ${city(o)} → ${city(d)} · Stand ${fAge(age)}${v[5]==='a'?' · Quelle: Aviasales-Suchen (Preise bis 2 Tage alt)':''}</div>
+    <div class="mini">${fDL(day)} · ${city(o)} → ${city(d)} · Stand ${fAge(age)}${srcNote(v[5])}</div>
     ${p==null?'<div class="empty">An diesem Tag gibt es keinen Nonstop-Flug.</div>':`
     <div class="adv"><div class="row" style="justify-content:space-between">${sig(a)}<span class="price">${fP(p)} <span class="mini">p. P.</span></span></div>
       <p>${esc(a?.t||'')}</p>
@@ -988,7 +992,7 @@ async function renderLM(){
   $('#lmInfo').innerHTML=best.length?`Günstigster Tag: <b>${fDL(top.d)} · ${fP(top.tot)}</b> ${home?'über':'ab'} ${esc(LMN[top.a]||top.a)}. Pro Person: Flug + Weiterfahrt ${home?'nach':'ab'} Kiel (Richtwert).`:'';
   $('#lmBest').innerHTML=best.length?best.map(b=>{const ch=CHARTER.has(b.f.al),x=b.x;
     return `<div class="lmd ${b.tot===low?'top':''}"><div><b>${fDL(b.d)}</b> · ${home?'nach':'ab'} ${esc(LMN[b.a]||b.a)}${ch?' <span class="tag ch">Ferienflieger</span>':''}
-      <div class="mini">${esc(al(b.f.al)||'')} ${esc(b.f.dep||'')}–${esc(b.f.arr||'')} · ${home?`LPA → ${b.a}`:`${b.a} → LPA`} · Flug ${fP(b.f.p)}${x?` · ${esc(x.m)} ${x.c?`ca. ${fP(x.c)}`:'0 €'}, ${dur(x.min)}`:''} · ${b.f.src==='a'?'Aviasales, ':''}geprüft ${fAge(b.f.age)}</div></div>
+      <div class="mini">${esc(al(b.f.al)||'')} ${esc(b.f.dep||'')}–${esc(b.f.arr||'')} · ${home?`LPA → ${b.a}`:`${b.a} → LPA`} · Flug ${fP(b.f.p)}${x?` · ${esc(x.m)} ${x.c?`ca. ${fP(x.c)}`:'0 €'}, ${dur(x.min)}`:''} · ${SRCS[b.f.src]||''}geprüft ${fAge(b.f.age)}</div></div>
       <div style="text-align:right"><span class="pp">${fP(b.tot)}</span><div class="mini">${pax>1?`${fP(b.tot*pax)} für ${pax}`:'p. P.'}</div>
       <a href="${gLink(home?[D.dest]:[b.a],home?[b.a]:[D.dest],b.d,pax)}" target="_blank" rel="noopener" class="mini">Flug prüfen ↗</a></div></div>`}).join('')
     :'<div class="empty">Für diesen Zeitraum liegen noch keine Preise vor. Der Radar prüft die nahen Tage bei jedem Lauf.</div>';
@@ -1092,8 +1096,8 @@ function renderInfo(){
     lineChart($('#demandChart'),series,{fy:v=>Math.round(v/1000)+' Tsd.',xt:[[1,'Jan'],[4,'Apr'],[7,'Jul'],[10,'Okt'],[12,'Dez']]});
     $('#demandNote').innerHTML=yrs.map((y,i)=>`<b style="color:${series[i].c}">${y}</b>`).join(' · ')+' · Monate mit hoher Nachfrage (Nov.–März) sind früh ausgebucht.'}
   const H=D.health;
-  $('#stats').innerHTML=[[H.directDays,'Tage mit Direktpreis'],[H.legDays,'Tage auf Stopp-Strecken'],[D.hubs.length,'Zwischenstopp-Städte'],[H.day.ok,'Google-Abrufe (24 h)']].map(([v,l])=>`<div><b>${(v??0).toLocaleString('de-DE')}</b>${l}</div>`).join('');
-  $('#health').innerHTML=`Letzter Lauf: ${H.last?esc(H.last.replace('T',' ').replace('Z',' UTC')):'–'}${H.stopped?` (beendet: ${esc(H.stopped)})`:''} · Ryanair (1× täglich): ${H.ryanair?`${H.ryanair.ok}/${H.ryanair.calls} Abrufe ok${H.ryanair.ok?'':' – gerade gesperrt, Google liefert Ryanair-Flüge trotzdem mit'}`:'–'} · Gesperrt/Fehler (24 h): ${H.day.blocked}/${H.day.fail}.`;
+  $('#stats').innerHTML=[[H.directDays,'Tage mit Direktpreis'],[H.legDays,'Tage auf Stopp-Strecken'],[D.hubs.length,'Zwischenstopp-Städte'],[H.day.ok+(H.serpDay||0),'Google-Abrufe (24 h)']].map(([v,l])=>`<div><b>${(v??0).toLocaleString('de-DE')}</b>${l}</div>`).join('');
+  $('#health').innerHTML=`Letzter Lauf: ${H.last?esc(H.last.replace('T',' ').replace('Z',' UTC')):'–'}${H.stopped?` (beendet: ${esc(H.stopped)})`:''} · Ryanair (1× täglich): ${H.ryanair?`${H.ryanair.ok}/${H.ryanair.calls} Abrufe ok${H.ryanair.ok?'':' – gerade gesperrt, Google liefert Ryanair-Flüge trotzdem mit'}`:'–'} · Gesperrt/Fehler (24 h): ${H.day.blocked}/${H.day.fail}${H.serp?` · Google-Kalender (SerpApi): ${H.serpDay||0} Abrufe in 24 h, ${H.serp.left} von ${H.serp.month} übrig${H.serp.renew?` bis ${esc(H.serp.renew)}`:''}${H.serp.stopped?` (${esc(H.serp.stopped)})`:''}`:''}${H.inbox?` · Browser-Sammler zuletzt ${esc(H.inbox.ts.replace('T',' ').replace('Z',' UTC'))}`:''}.`;
 }
 
 // ---------- Kopf + Navigation ----------
@@ -1106,9 +1110,12 @@ function header(){
   $('#kpis').innerHTML=[[o?fP(o[0]):'–','Hinflug ab'],[r?fP(r[0]):'–','Rückflug ab'],[t7?fP(t7[0]):'–','7 Nächte ab'],[`${bo.length}`,'Tage mit Preis']].map(([v,l])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
   const old=(Date.now()-g)/36e5,src=D.health?.source;
   if(src?.outage_since){const t=new Date(src.outage_since.replace('Z',':00Z'));
-    const tpOn=D.health?.tp?.calls>0, td=t.toLocaleDateString('de-DE',{day:'numeric',month:'numeric'});
-    document.querySelector('main').insertAdjacentHTML('afterbegin',`<div class="warn" style="margin-top:12px"><b>Google liefert seit ${td} keine Flugpreise mehr.</b> ${tpOn
-      ?'Der Radar nutzt jetzt Aviasales: Preise, die Reisende in den letzten 2 Tagen gefunden haben – lückenhafter als Google, aber aktuell. Wo Aviasales nichts kennt, steht der letzte Google-Preis mit seinem Alter.'
+    const H=D.health||{},tpOn=H.tp?.calls>0, td=t.toLocaleDateString('de-DE',{day:'numeric',month:'numeric'});
+    const sp=H.serp,spOn=sp?.calls>0&&Date.now()-new Date(sp.ts.replace('Z',':00Z'))<3*864e5;
+    const rn=sp?.renew?new Date(sp.renew).toLocaleDateString('de-DE',{day:'numeric',month:'numeric'}):'';
+    document.querySelector('main').insertAdjacentHTML('afterbegin',`<div class="${spOn?'note':'warn'}" style="margin-top:12px" id="srcBox"><b>Google sperrt seit ${td} direkte Abfragen.</b> ${spOn
+      ?`Die Preise kommen jetzt aus Googles Preiskalender (über SerpApi, ${sp.left} Abrufe übrig${rn?` bis ${rn}`:''}) und von Aviasales. Bei Kalenderpreisen fehlen teils Airline und Uhrzeit.`
+      :tpOn?'Der Radar nutzt jetzt Aviasales: Preise, die Reisende in den letzten 2 Tagen gefunden haben – lückenhafter als Google, aber aktuell. Wo Aviasales nichts kennt, steht der letzte Google-Preis mit seinem Alter.'
       :'Angezeigt werden die letzten bekannten Preise – wie alt sie sind, steht jeweils dabei.'} Vor dem Buchen bitte über „Prüfen“ den aktuellen Preis ansehen.</div>`)}
   else if(old>30)$('#headline').insertAdjacentHTML('afterend',`<div class="warn">Achtung: Die Daten sind ${Math.round(old/24)} Tage alt – der automatische Abruf hakt gerade.</div>`);
 }
