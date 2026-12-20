@@ -89,7 +89,7 @@ jobs:
 
       - name: Browser-Sammler packen (Download auf der Seite)
         continue-on-error: true
-        run: cd sammler && zip -qr ../_site/flugradar-sammler.zip .
+        run: rm -rf /tmp/flugradar-sammler && cp -r sammler /tmp/flugradar-sammler && cd /tmp && zip -qr "$GITHUB_WORKSPACE/_site/flugradar-sammler.zip" flugradar-sammler
 
       - name: Backup packen (Code, Daten, fertige Webseite → backup/flugradar-backup.zip)
         continue-on-error: true

@@ -43,3 +43,11 @@ Beobachtet dauerhaft die Flugpreise Hamburg ⇄ Gran Canaria (nonstop) und Rück
 ## Grenzen
 
 Preise pro Person, einfache Strecke, ohne Aufgabegepäck. Zwischenstopps sind getrennte Tickets. Unterkunftspreise für andere Termine als den Prüftag sind hochgerechnet (Tageskalender des Hauses × gemessener Zimmeraufschlag); Ferienwohnungen gelten für 2 Gäste. Google Flights und Ryanair haben keine offiziellen Schnittstellen dafür – ändern sie ihr Format, zeigt die Seite einen Hinweis, und der Sammler muss angepasst werden.
+
+## Browser-Sammler einrichten (Chrome am Computer)
+
+1. **Token anlegen:** GitHub → Settings → Developer settings → Personal access tokens → *Fine-grained tokens* → *Generate new token*. Resource owner: RolfSuhr, Repository access: *Only select repositories* → `flugradar`, Permissions → Repository permissions → **Actions: Read and write**. Sonst nichts.
+2. **Erweiterung laden:** `flugradar-sammler.zip` (auf der Seite unter „So funktioniert's“) entpacken → `chrome://extensions` → *Entwicklermodus* an → *Entpackte Erweiterung laden* → Ordner `flugradar-sammler` wählen.
+3. **Token eintragen:** Erweiterung → *Einstellungen* → Token einfügen → *Verbindung testen*.
+4. **Nutzen:** Im Radar erscheint „Mit Google aktualisieren“ (Überblick und Flexibel). Oder einfach Google Flights mit *Nur Hinflug*, *Nonstop*, *1 Erwachsener* öffnen – Kalender- und Suchpreise gehen automatisch an den Radar.
+
