@@ -7,7 +7,7 @@ import json, os, time, urllib.error, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta, timezone
 from . import config as C
 
-URL = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates"
+API = "https://api.travelpayouts.com"
 BUDGET = 300                     # Abfragen je Lauf
 PAUSE = 1.1                      # Sekunden zwischen Abfragen (≈ 55 je Minute)
 MONTHS = {"direct": 11, "lm": 1, "ret": 6, "out": 4, "hop": 6}   # Monate voraus
@@ -27,18 +27,32 @@ def _hm(m):
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
-def _get(o, d, ym, token, market):
-    q = dict(origin=o, destination=d, departure_at=ym, one_way="true", direct="true", sorting="price", unique="false",
-             limit=1000, page=1, currency="eur", token=token)
-    if market:
-        q["market"] = market
-    req = urllib.request.Request(f"{URL}?{urllib.parse.urlencode(q)}",
+def _get(path, token, **q):
+    req = urllib.request.Request(f"{API}{path}?{urllib.parse.urlencode({**q, 'token': token})}",
                                  headers={"Accept": "application/json", "User-Agent": "flugradar/1.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
         j = json.loads(r.read().decode("utf-8"))
     if not j.get("success", True):
         raise RuntimeError(str(j.get("error") or j)[:200])
     return j.get("data") or []
+
+
+def _v3(o, d, ym, token):
+    """Konkrete Tickets der letzten 48 h: Preis, Airline, Uhrzeit."""
+    return _get("/aviasales/v3/prices_for_dates", token, origin=o, destination=d, departure_at=ym, one_way="true",
+                direct="true", sorting="price", unique="false", limit=1000, page=1, currency="eur")
+
+
+def _matrix(o, d, ym, token):
+    """Tagesbestpreise der letzten Tage (nur Preis + Fundzeit) → {tag: (preis, fundzeit)} nur Direktflüge, einfach."""
+    out = {}
+    for x in _get("/v2/prices/month-matrix", token, origin=o, destination=d, month=f"{ym}-01", one_way="true",
+                  currency="eur", show_to_affiliates="false"):
+        if not x.get("number_of_changes") and not x.get("return_date") and x.get("value") and x.get("depart_date"):
+            day, fa = x["depart_date"], (x.get("found_at") or "")[:16]
+            if day not in out or x["value"] < out[day][0]:
+                out[day] = (float(x["value"]), fa + "Z" if len(fa) == 16 else "")
+    return out
 
 
 def _rows(data, o, d, info):
@@ -72,7 +86,8 @@ def _plan(G, done, today, now):
     for (a, b), ks in kinds.items():
         m = today.replace(day=1)
         for i in range(max(MONTHS[k] for k in ks)):
-            ym, every = m.strftime("%Y-%m"), (1 if "direct" in ks or ("lm" in ks and i == 0) else 3)
+            ym = m.strftime("%Y-%m")
+            every = 1 if i == 0 and ks & {"direct", "lm"} else 3 if i <= 1 else 7   # weit voraus kennt Aviasales selten etwas
             last = done.get(f"{a}-{b}|{ym}")
             age = (now - datetime.strptime(last, "%Y-%m-%dT%H:%MZ")).total_seconds() / 86400 if last else 1e9
             if age >= every - 0.1:
@@ -89,6 +104,9 @@ def run(G, st, info, rows, ts, today, stats, budget=BUDGET):
         return
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     done = st.flags.setdefault("tp", {})
+    if st.flags.get("tp_v") != 2:            # Abfrageart geändert → alles einmal neu holen
+        done.clear()
+        st.flags["tp_v"] = 2
     cut = today.strftime("%Y-%m")
     for k in [k for k in done if k.rsplit("|", 1)[1] < cut]:   # vergangene Monate vergessen
         del done[k]
@@ -99,12 +117,13 @@ def run(G, st, info, rows, ts, today, stats, budget=BUDGET):
         if s["calls"] >= budget:
             break
         try:
-            data = _get(a, b, ym, token, "de")           # zuerst Suchen aus Deutschland, sonst alle Märkte
+            found = _rows(_v3(a, b, ym, token), a, b, info)
             s["calls"] += 1
-            if not data:
-                time.sleep(PAUSE)
-                data = _get(a, b, ym, token, None)
-                s["calls"] += 1
+            time.sleep(PAUSE)
+            near = ym <= (today + timedelta(days=40)).strftime("%Y-%m")
+            mx = _matrix(a, b, ym, token) if near else {}
+            s["calls"] += near
+            time.sleep(PAUSE if near else 0)
         except urllib.error.HTTPError as e:
             s["err"] += 1
             if e.code in (401, 403, 429):          # Schlüssel falsch oder Limit: aufhören, nicht drängeln
@@ -118,12 +137,15 @@ def run(G, st, info, rows, ts, today, stats, budget=BUDGET):
                 break
             continue
         done[f"{a}-{b}|{ym}"] = ts
-        found = _rows(data, a, b, info)
-        s["found"] += bool(found)
-        for day, fl in found.items():
-            if day >= lo:
-                st.px.setdefault(f"{a}-{b}|{day}", {})["a"] = [ts, fl[:6]]
-                rows.append({"ts": ts, "src": "a", "o": a, "d": b, "day": day, "min": fl[0][0], "al": fl[0][1], "n": len(fl)})
-                s["days"] += 1
-        time.sleep(PAUSE)
+        s["found"] += bool(found or mx)
+        for day in set(found) | set(mx):
+            if day < lo:
+                continue
+            if day in found:                       # Ticket mit Airline + Uhrzeit (≤ 48 h alt)
+                fl, t = found[day][:6], ts
+            else:                                  # nur Tagesbestpreis, Alter = Fundzeit
+                fl, t = [[mx[day][0], "", "", "", "", 0, ""]], mx[day][1] or ts
+            st.px.setdefault(f"{a}-{b}|{day}", {})["a"] = [t, fl]
+            rows.append({"ts": ts, "src": "a", "o": a, "d": b, "day": day, "min": fl[0][0], "al": fl[0][1], "n": len(fl)})
+            s["days"] += 1
     stats["tp"] = s

@@ -17,9 +17,6 @@ on:
       only:
         description: "Unterkünfte nur für diese Städte (Komma-Liste, leer = fällige)"
         default: ""
-      probe:
-        description: "Aviasales-Test (true/false)"
-        default: "false"
 
   push:
     branches: [main]
@@ -72,13 +69,6 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         run: python -m radar.stays --store store --cities "${{ inputs.stays || '10' }}" --only "${{ inputs.only }}"
-
-      - name: Aviasales-Test
-        if: inputs.probe == 'true'
-        continue-on-error: true
-        env:
-          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
-        run: python -m radar.tp_probe
 
       - name: Webseite bauen
         run: python -m radar.build --store store --out _site
