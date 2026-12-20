@@ -17,6 +17,9 @@ on:
       only:
         description: "Unterkünfte nur für diese Städte (Komma-Liste, leer = fällige)"
         default: ""
+      probe:
+        description: "Quellen-Test ausführen (true/false)"
+        default: "false"
   push:
     branches: [main]
     paths: ["radar/**", "site/**", ".github/workflows/**", "requirements.txt"]
@@ -66,6 +69,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         run: python -m radar.stays --store store --cities "${{ inputs.stays || '10' }}" --only "${{ inputs.only }}"
+
+      - name: Quellen-Test
+        if: inputs.probe == 'true'
+        continue-on-error: true
+        run: python -m radar.probe_src
 
       - name: Webseite bauen
         run: python -m radar.build --store store --out _site
