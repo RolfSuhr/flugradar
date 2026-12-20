@@ -8,9 +8,9 @@ from . import config as C, eurostat, google, holidays, plan, routes, ryanair
 from .store import State, append_run, now_iso, read_runs, write_obs
 
 
-def _google(q, st, rows, ts, today, stats, workers, max_sec):
-    """Parallel abrufen; bricht ab bei Sperre, hoher Fehlerquote oder Zeitende."""
-    t0, it, busy = time.time(), iter(q), {}
+def _google(q, stats, workers, max_sec):
+    """Parallel abrufen → [(art, von, nach, tag, flüge, einschätzung)]; bricht ab bei Sperre, Fehlern oder Zeitende."""
+    t0, it, busy, out = time.time(), iter(q), {}, []
 
     def job(item):
         kind, o, d, day = item
@@ -49,26 +49,35 @@ def _google(q, st, rows, ts, today, stats, workers, max_sec):
                 stats[status] += 1
                 if err and len(stats["errors"]) < 8:
                     stats["errors"].append(f"{'+'.join(o)}>{'+'.join(d)} {day}: {err}")
-                if status != "ok":
-                    continue
-                for a in o:
-                    for b in d:
-                        f = [x for x in fl if x["o"] == a and x["d"] == b]
-                        st.put_google(ts, a, b, day, f)
-                        rows.append({"ts": ts, "src": "g", "o": a, "d": b, "day": day, "min": f[0]["p"] if f else "",
-                                     "al": f[0]["al"] if f else "", "n": len(f)})
-                        if kind == "direct" and f:
-                            st.add_hist(f"{a}-{b}", day, today.isoformat(), f[0]["p"])
-                            st.add_ladder(f"{a}-{b}", f)
-                if ins:  # Googles Preisverlauf nachtragen (Tagesminimum je Abruftag)
-                    a, b = o[0], d[0]
-                    st.put_insight(ts, a, b, day, ins)
-                    if kind == "direct":
-                        for t, v in ins["hist"]:
-                            od = datetime.fromtimestamp(t / 1000, ZoneInfo(C.TZ)).date().isoformat()
-                            if od < day:
-                                st.add_hist(f"{a}-{b}", day, od, v)
-                        stats["hist_pts"] = stats.get("hist_pts", 0) + len(ins["hist"])
+                if status == "ok":
+                    out.append((kind, o, d, day, fl, ins))
+    return out
+
+
+def _store(res, st, rows, ts, today, stats, keep_empty=True):
+    """Ergebnisse ablegen. keep_empty=False (Quelle gestört): leere Seiten überschreiben keine bekannten Preise."""
+    for kind, o, d, day, fl, ins in res:
+        stats["found"] = stats.get("found", 0) + bool(fl)
+        if not fl and not keep_empty:
+            continue
+        for a in o:
+            for b in d:
+                f = [x for x in fl if x["o"] == a and x["d"] == b]
+                st.put_google(ts, a, b, day, f)
+                rows.append({"ts": ts, "src": "g", "o": a, "d": b, "day": day, "min": f[0]["p"] if f else "",
+                             "al": f[0]["al"] if f else "", "n": len(f)})
+                if kind == "direct" and f:
+                    st.add_hist(f"{a}-{b}", day, today.isoformat(), f[0]["p"])
+                    st.add_ladder(f"{a}-{b}", f)
+        if ins:  # Googles Preisverlauf nachtragen (Tagesminimum je Abruftag)
+            a, b = o[0], d[0]
+            st.put_insight(ts, a, b, day, ins)
+            if kind == "direct":
+                for t, v in ins["hist"]:
+                    od = datetime.fromtimestamp(t / 1000, ZoneInfo(C.TZ)).date().isoformat()
+                    if od < day:
+                        st.add_hist(f"{a}-{b}", day, od, v)
+                stats["hist_pts"] = stats.get("hist_pts", 0) + len(ins["hist"])
 
 
 def _ryanair_legs(hubs, sub):
@@ -137,13 +146,26 @@ def main():
     sub = routes.load(store)
     hubs = routes.hubs(sub)
     st = State(store)
+    st.repair_outage(store, "2026-12-16T21:00Z")   # einmalig: Ausfall seit 16.12. – letzte echte Preise zurückholen
     rows = []
     try:
         q, due = plan.queue(plan.groups(hubs, sub), st.px, today, now, a.budget)
         stats.update(planned=len(q), due=due, hubs=len(hubs))
         print(f"[plan] {len(q)} Suchen geplant, {due} fällig, {len(hubs)} Zwischenstopp-Städte")
-        _google(q, st, rows, ts, today, stats, a.workers, a.minutes * 60)
-        print(f"[google] ok={stats['ok']} leer/gesperrt={stats['blocked']} fehler={stats['fail']} {stats['stopped']}")
+        # Probe zuerst: liefern 8 Direktflug-Tage kaum Flüge, ist die Quelle gestört → nichts überschreiben, Lauf beenden
+        probe = [x for x in q if x[0] == "direct"][:8] or q[:8]
+        res = _google(probe, stats, a.workers, a.minutes * 60)
+        if len(res) >= 6 and sum(1 for r in res if r[4]) < 2:
+            stats.update(outage=True, stopped="Quelle liefert keine Flüge (Probe)")
+            _store(res, st, rows, ts, today, stats, keep_empty=False)
+        else:
+            _store(res, st, rows, ts, today, stats)
+            res = _google([x for x in q if x not in probe], stats, a.workers, a.minutes * 60 - (time.time() - t0))
+            healthy = not (len(res) >= 30 and sum(1 for r in res if r[4]) < 0.15 * len(res))
+            stats["outage"] = not healthy
+            _store(res, st, rows, ts, today, stats, keep_empty=healthy)
+        print(f"[google] ok={stats['ok']} mit Flügen={stats.get('found', 0)} leer/gesperrt={stats['blocked']} "
+              f"fehler={stats['fail']} {stats['stopped']}")
         # Ryanair höchstens einmal je ~20 h (schont die Quelle; bei Sperre einfach aussetzen)
         recent = [r for r in read_runs(store, 12) if (r.get("ryanair") or {}).get("calls")
                   and r["ts"] >= (now - timedelta(hours=20)).strftime("%Y-%m-%dT%H:%MZ")]

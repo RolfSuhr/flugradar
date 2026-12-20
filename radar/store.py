@@ -32,6 +32,7 @@ class State:
         self.hist = _rj(self.dir / "hist.json.gz", {})
         self.ladder = _rj(self.dir / "ladder.json.gz", {})    # Preisstufen je Strecke/Airline: {preis: anzahl}
         self.typ = _rj(self.dir / "typ.json.gz", {})     # Googles üblicher Preis je Strecke+Tag (bleibt fürs Lernen)
+        self.flags = _rj(self.dir / "flags.json.gz", {})  # einmalige Reparaturen
 
     def save(self, today: str):
         # Vergangene Tage aufräumen (Historie bleibt fürs Lernen)
@@ -39,6 +40,7 @@ class State:
         _wj(self.dir / "prices.json.gz", {"v": 1, "px": self.px})
         _wj(self.dir / "hist.json.gz", self.hist)
         _wj(self.dir / "ladder.json.gz", self.ladder)
+        _wj(self.dir / "flags.json.gz", self.flags)
 
     def add_ladder(self, route, flights):
         """Jeder gesehene Preis einer Airline = mögliche Tarifstufe."""
@@ -51,6 +53,28 @@ class State:
     def put_google(self, ts, o, d, day, flights):
         e = self.px.setdefault(f"{o}-{d}|{day}", {})
         e["g"] = [ts, [[f["p"], f["al"], f["fn"], f["dep"], f["arr"], f["dur"], f["an"]] for f in flights[:8]]]
+
+    def repair_outage(self, store, since):
+        """Einmalig: leere Google-Ergebnisse ab `since` (Quelle lieferte keine Flüge) durch die letzte echte
+        Beobachtung aus obs/ ersetzen – Preis + Airline, ohne Uhrzeiten. Ihr Alter bleibt sichtbar."""
+        key = f"outage:{since}"
+        if self.flags.get(key):
+            return
+        last = {}
+        for p in sorted((Path(store) / "obs").glob("*/*/*.csv.gz")):
+            with gzip.open(p, "rt", encoding="utf-8") as f:
+                for r in csv.DictReader(f):
+                    if r["src"] == "g" and r["min"]:
+                        last[f"{r['o']}-{r['d']}|{r['day']}"] = (r["ts"], float(r["min"]), r["al"])
+        fixed = 0
+        for k, e in self.px.items():
+            g = e.get("g")
+            if g and not g[1] and g[0] >= since and k in last and last[k][0] < g[0]:
+                ts, p, al = last[k]
+                e["g"] = [ts, [[p, al, "", "", "", 0, ""]]]
+                fixed += 1
+        self.flags[key] = {"fixed": fixed}
+        print(f"[repair] {fixed} Strecken-Tage mit letztem echten Preis wiederhergestellt")
 
     def put_insight(self, ts, o, d, day, ins):
         """Google-Einschätzung: [ts, stufe, aktuell, v2, v3, v4, v5] (Rohwerte)."""

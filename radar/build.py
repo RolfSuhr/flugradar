@@ -1,5 +1,5 @@
 """Webseite bauen: aktuelle Preise, Prognose, Zwischenstopps, Datenstand → _site/."""
-import argparse, json, shutil, statistics
+import argparse, csv, gzip, json, shutil, statistics
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -126,7 +126,8 @@ def main():
         "home": C.HOME, "alt": C.ALT_HOME, "dest": C.DEST, "nights": C.NIGHTS,
         "horizon": {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT},
         "airports": {k: v for k, v in sub["ap"].items()}, "airlines": names, "hubs": hubs, "holidays": hol,
-        "direct": D, "insights": ins, "health": {**_health(runs, D, legs, now), "stays": _stays_health(store)},
+        "direct": D, "insights": ins, "health": {**_health(runs, D, legs, now), "stays": _stays_health(store),
+                                                 "source": _source(store, runs)},
         "ground": [list(x) for x in ground.LINKS],
         "lm": {"aps": C.LM, "kiel": C.KIEL, "h": C.H_LM},
         "model": {"backtest": bt, "cases": (tab.get(()) or [0])[0], "h": predict.H,
@@ -204,6 +205,25 @@ def _yoy(series, d0, today):
     vals = sorted(prev.items())
     at = next((v for k, v in reversed(vals) if k <= same), None)
     return {"at": at, "low": min(v for _, v in vals), "last": vals[-1][1]}
+
+
+def _source(store, runs):
+    """Liefert Google noch Flüge? → Beginn der aktuellen Störung (None = läuft) und letzter guter Lauf.
+    Ältere Läufe ohne Kennzeichen: Anteil Seiten mit Preis in obs/ unter 20 % = gestört."""
+    share = {}
+    for p in sorted((Path(store) / "obs").glob("*/*/*.csv.gz"))[-80:]:
+        with gzip.open(p, "rt", encoding="utf-8") as f:
+            g = [r for r in csv.DictReader(f) if r["src"] == "g"]
+        if g:
+            share[g[0]["ts"]] = sum(1 for r in g if r["min"]) / len(g)
+    seq = [(r["ts"], r["outage"] if "outage" in r else share[r["ts"]] < 0.2)
+           for r in runs if "outage" in r or r.get("ts") in share]
+    since = None
+    for ts, bad in reversed(seq):
+        if not bad:
+            break
+        since = ts
+    return {"outage_since": since, "last_ok": next((ts for ts, bad in reversed(seq) if not bad), None)}
 
 
 def _health(runs, D, legs, now):
