@@ -24,6 +24,8 @@ Beobachtet dauerhaft die Flugpreise Hamburg ⇄ Gran Canaria (nonstop) und Rück
 - **Streckennetz:** [airline-route-data](https://github.com/Jonty/airline-route-data), wöchentlich.
 - **Schulferien:** [OpenHolidays API](https://openholidaysapi.org) (SH, HH, NI).
 - **Unterkünfte:** Google Hotels (über die Bibliothek [google-hotels](https://pypi.org/project/google-hotels/)), je Stadt alle 3 Tage: Suche, Zimmerprüfung, Preiskalender (~8 Monate) der besten Häuser (`radar/stays.py`, Zimmerregeln in `radar/rooms.py`). Airbnb erlaubt kein automatisches Auslesen – dafür gibt es Links.
+- **Aviasales (Ersatz seit Google-Ausfall):** [Travelpayouts Data API](https://support.travelpayouts.com/hc/en-us/articles/203956163) – offizielle, kostenlose Schnittstelle mit den günstigsten Direktflügen, die Reisende in den letzten 48 h gefunden haben (`radar/tp.py`). Braucht einen Schlüssel als GitHub-Secret `TRAVELPAYOUTS_TOKEN`; ohne Schlüssel wird nichts abgefragt.
+- **Google-Ausfall seit 16.12.2026:** Google liefert die Preise nur noch über signierte Anfragen seines eigenen JavaScripts. Jeder Lauf prüft zuerst 8 Termine; liefern sie nichts, überschreibt der Radar keine bekannten Preise und die Seite zeigt einen Hinweis.
 - **Nachfrage:** [Eurostat avia_par_de](https://ec.europa.eu/eurostat/databrowser/view/avia_par_de/default/table) (Fluggäste je Monat und Strecke).
 - **Prognose** (`radar/predict.py`): lernt aus allen Tag-zu-Tag-Preisänderungen, wie Preise bis zum Abflug steigen oder fallen – getrennt für Ferien und normale Wochen. Bis genug Daten da sind, gilt eine vorsichtige Startannahme.
 - Nahe Termine werden täglich geprüft, ferne seltener (`FRESH` in `radar/config.py`).

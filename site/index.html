@@ -595,7 +595,7 @@ function legCard(r,day,pax,title){
   const nb=[-3,-2,-1,0,1,2,3].map(k=>{const k2=add(day,k),pp=days[k2]?.[0];return `<button type="button" data-k="${k2}" data-r="${r}" class="${k===0?'cur':''} ${pp&&p&&pp<p-1?'cheaper':''}" ${k2<=D.today?'disabled':''}>${fD(k2).slice(0,2)} ${+k2.slice(8)}.<br><b>${pp?Math.round(pp):'–'}</b></button>`}).join('');
   return `<div class="card" data-leg="${r}" data-day="${day}">
     <div class="row" style="justify-content:space-between"><h3>${title}</h3>${h?`<span class="tag">${esc(h)}</span>`:''}</div>
-    <div class="mini">${fDL(day)} · ${city(o)} → ${city(d)} · Stand ${fAge(age)}</div>
+    <div class="mini">${fDL(day)} · ${city(o)} → ${city(d)} · Stand ${fAge(age)}${v[5]==='a'?' · Quelle: Aviasales-Suchen (Preise bis 2 Tage alt)':''}</div>
     ${p==null?'<div class="empty">An diesem Tag gibt es keinen Nonstop-Flug.</div>':`
     <div class="adv"><div class="row" style="justify-content:space-between">${sig(a)}<span class="price">${fP(p)} <span class="mini">p. P.</span></span></div>
       <p>${esc(a?.t||'')}</p>
@@ -972,7 +972,7 @@ let lmDir=store.get('lmdir','home'),lmAp=new Set(store.get('lmaps',[]));
 function lmX(a,dt){return (D.lm?.kiel?.[a]||[]).filter(o=>!o[4]||dt).map(o=>({m:o[0],min:o[1],c:o[4]?0:(o[2]+o[3])/2,dt:!!o[4]}))
   .sort((x,y)=>x.c-y.c||x.min-y.min)[0]||null}
 function lmF(a,day){const r=lmDir==='home'?`${D.dest}-${a}`:`${a}-${D.dest}`,v=(a===D.home?D.direct[r]:LEGS?.[r])?.[day];
-  if(!v||!v[0])return null;const f=(v[2]||[])[0]||[];return {p:v[0],age:v[1],al:f[1],dep:f[3],arr:f[4]}}
+  if(!v||!v[0])return null;const f=(v[2]||[])[0]||[];return {p:v[0],age:v[1],al:f[1],dep:f[3],arr:f[4],src:a===D.home?v[5]:v[3]}}
 async function renderLM(){
   $$('#lmDir button').forEach(b=>b.classList.toggle('on',b.dataset.v===lmDir));
   const aps=D.lm?.aps||Object.keys(LMN);if(!lmAp.size)aps.forEach(a=>lmAp.add(a));
@@ -988,7 +988,7 @@ async function renderLM(){
   $('#lmInfo').innerHTML=best.length?`Günstigster Tag: <b>${fDL(top.d)} · ${fP(top.tot)}</b> ${home?'über':'ab'} ${esc(LMN[top.a]||top.a)}. Pro Person: Flug + Weiterfahrt ${home?'nach':'ab'} Kiel (Richtwert).`:'';
   $('#lmBest').innerHTML=best.length?best.map(b=>{const ch=CHARTER.has(b.f.al),x=b.x;
     return `<div class="lmd ${b.tot===low?'top':''}"><div><b>${fDL(b.d)}</b> · ${home?'nach':'ab'} ${esc(LMN[b.a]||b.a)}${ch?' <span class="tag ch">Ferienflieger</span>':''}
-      <div class="mini">${esc(al(b.f.al)||'')} ${esc(b.f.dep||'')}–${esc(b.f.arr||'')} · ${home?`LPA → ${b.a}`:`${b.a} → LPA`} · Flug ${fP(b.f.p)}${x?` · ${esc(x.m)} ${x.c?`ca. ${fP(x.c)}`:'0 €'}, ${dur(x.min)}`:''} · geprüft ${fAge(b.f.age)}</div></div>
+      <div class="mini">${esc(al(b.f.al)||'')} ${esc(b.f.dep||'')}–${esc(b.f.arr||'')} · ${home?`LPA → ${b.a}`:`${b.a} → LPA`} · Flug ${fP(b.f.p)}${x?` · ${esc(x.m)} ${x.c?`ca. ${fP(x.c)}`:'0 €'}, ${dur(x.min)}`:''} · ${b.f.src==='a'?'Aviasales, ':''}geprüft ${fAge(b.f.age)}</div></div>
       <div style="text-align:right"><span class="pp">${fP(b.tot)}</span><div class="mini">${pax>1?`${fP(b.tot*pax)} für ${pax}`:'p. P.'}</div>
       <a href="${gLink(home?[D.dest]:[b.a],home?[b.a]:[D.dest],b.d,pax)}" target="_blank" rel="noopener" class="mini">Flug prüfen ↗</a></div></div>`}).join('')
     :'<div class="empty">Für diesen Zeitraum liegen noch keine Preise vor. Der Radar prüft die nahen Tage bei jedem Lauf.</div>';
@@ -1106,7 +1106,10 @@ function header(){
   $('#kpis').innerHTML=[[o?fP(o[0]):'–','Hinflug ab'],[r?fP(r[0]):'–','Rückflug ab'],[t7?fP(t7[0]):'–','7 Nächte ab'],[`${bo.length}`,'Tage mit Preis']].map(([v,l])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
   const old=(Date.now()-g)/36e5,src=D.health?.source;
   if(src?.outage_since){const t=new Date(src.outage_since.replace('Z',':00Z'));
-    document.querySelector('main').insertAdjacentHTML('afterbegin',`<div class="warn" style="margin-top:12px"><b>Google liefert seit ${t.toLocaleDateString('de-DE',{day:'numeric',month:'numeric'})} keine Flugpreise mehr.</b> Angezeigt werden die letzten bekannten Preise – wie alt sie sind, steht jeweils dabei. Vor dem Buchen bitte über „Prüfen“ den aktuellen Preis ansehen. Der Radar testet bei jedem Lauf, ob die Quelle wieder geht.</div>`)}
+    const tpOn=D.health?.tp?.calls>0, td=t.toLocaleDateString('de-DE',{day:'numeric',month:'numeric'});
+    document.querySelector('main').insertAdjacentHTML('afterbegin',`<div class="warn" style="margin-top:12px"><b>Google liefert seit ${td} keine Flugpreise mehr.</b> ${tpOn
+      ?'Der Radar nutzt jetzt Aviasales: Preise, die Reisende in den letzten 2 Tagen gefunden haben – lückenhafter als Google, aber aktuell. Wo Aviasales nichts kennt, steht der letzte Google-Preis mit seinem Alter.'
+      :'Angezeigt werden die letzten bekannten Preise – wie alt sie sind, steht jeweils dabei.'} Vor dem Buchen bitte über „Prüfen“ den aktuellen Preis ansehen.</div>`)}
   else if(old>30)$('#headline').insertAdjacentHTML('afterend',`<div class="warn">Achtung: Die Daten sind ${Math.round(old/24)} Tage alt – der automatische Abruf hakt gerade.</div>`);
 }
 function route(){

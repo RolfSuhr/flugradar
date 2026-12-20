@@ -4,7 +4,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from . import config as C, eurostat, google, holidays, plan, routes, ryanair
+from . import config as C, eurostat, google, holidays, plan, routes, ryanair, tp
 from .store import State, append_run, now_iso, read_runs, write_obs
 
 
@@ -149,7 +149,8 @@ def main():
     st.repair_outage(store, "2026-12-16T21:00Z")   # einmalig: Ausfall seit 16.12. – letzte echte Preise zurückholen
     rows = []
     try:
-        q, due = plan.queue(plan.groups(hubs, sub), st.px, today, now, a.budget)
+        G = plan.groups(hubs, sub)
+        q, due = plan.queue(G, st.px, today, now, a.budget)
         stats.update(planned=len(q), due=due, hubs=len(hubs))
         print(f"[plan] {len(q)} Suchen geplant, {due} fällig, {len(hubs)} Zwischenstopp-Städte")
         # Probe zuerst: liefern 8 Direktflug-Tage kaum Flüge, ist die Quelle gestört → nichts überschreiben, Lauf beenden
@@ -172,6 +173,9 @@ def main():
         if not a.no_ryanair and not recent:
             _ryanair(hubs, sub, st, rows, ts, today, stats, max_sec=360)
             print(f"[ryanair] {stats['ryanair']}")
+        # Aviasales (offizielle Schnittstelle, braucht Schlüssel) – Ersatz, solange Google nichts liefert
+        tp.run(G, st, sub.get("ap", {}), rows, ts, today, stats)
+        print(f"[aviasales] {stats.get('tp')}")
         if a.debug:
             _debug(store, today)
     except Exception:

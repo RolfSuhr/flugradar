@@ -20,8 +20,13 @@ AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
 
 
 def _merged(e):
-    """Google-Flüge + ggf. neuere Ryanair-Tagespreise → (flüge, zeitstempel)."""
+    """Neueste Quelle je Strecke+Tag – Google (g) oder Aviasales (a) – plus neuere Ryanair-Tagespreise
+    → (flüge, zeitstempel, quelle)."""
     tg, gl = (e.get("g") or [None, []])
+    ta, al_ = (e.get("a") or [None, []])
+    src = "g"
+    if ta and al_ and (tg is None or ta > tg):
+        tg, gl, src = ta, al_, "a"
     fl = [list(x) for x in (gl or [])]
     r = e.get("r")
     if r and (tg is None or r[0] > tg or not any(x[1] == "FR" for x in fl)):
@@ -31,7 +36,7 @@ def _merged(e):
             fl.append([p, "FR", fn or "FR", dep, arr, 0, "Ryanair"])
     ts = max(t for t in (tg, r[0] if r else None) if t) if (tg or r) else None
     fl.sort(key=lambda x: x[0])
-    return fl, ts
+    return fl, ts, src
 
 
 def _age_h(ts, now):
@@ -71,17 +76,17 @@ def main():
         route, day = key.split("|")
         if day <= today.isoformat():
             continue
-        fl, ts = _merged(e)
+        fl, ts, src = _merged(e)
         if ts is None:
             continue
         for x in fl:
             names.setdefault(x[1], AL.get(x[1]) or x[6] or x[1])
-        cur.setdefault(route, {})[day] = [fl[0][0] if fl else None, _age_h(ts, now), [x[:6] for x in fl]]
+        cur.setdefault(route, {})[day] = [fl[0][0] if fl else None, _age_h(ts, now), [x[:6] for x in fl], src]
 
     # Preisstufen: gespeicherte + alle aktuell sichtbaren Preise je Airline
     lad = {r: {al: dict(v) for al, v in st.ladder.get(r, {}).items()} for r in direct}
     for r in direct:
-        for day, (p, age, fl) in cur.get(r, {}).items():
+        for day, (p, age, fl, _) in cur.get(r, {}).items():
             for x in fl:
                 k = str(int(round(x[0])))
                 lad[r].setdefault(x[1], {})[k] = lad[r].setdefault(x[1], {}).get(k, 0) + 1
@@ -90,7 +95,7 @@ def main():
     for r in direct:
         days = cur.get(r, {})
         D[r] = {}
-        for day, (p, age, fl) in sorted(days.items()):
+        for day, (p, age, fl, src) in sorted(days.items()):
             adv = None
             gi = (st.px.get(f"{r}|{day}") or {}).get("i")
             gi = gi[1:] if gi and gi[2] == p else None   # nur gültig, wenn zum aktuellen Preis
@@ -104,10 +109,10 @@ def main():
                 adv = predict.advise(day, today, p, ser, curve, nb, hdays, gi, fc)
                 adv["next"] = _next_step(lad[r], fl)
                 adv["yoy"] = _yoy(dhist[r], d0, today)
-            D[r][day] = [p, age, fl[:6], adv, gi]
+            D[r][day] = [p, age, fl[:6], adv, gi, src]
 
     # Zwischenstopp-Strecken (nur das Nötigste)
-    legs = {r: {day: [v[0], v[1], [x[:5] for x in v[2][:2]]] for day, v in days.items()}
+    legs = {r: {day: [v[0], v[1], [x[:5] for x in v[2][:2]], v[3]] for day, v in days.items()}
             for r, days in cur.items() if r not in direct}
 
     # Preisverlauf je Abflugmonat (wird bei Bedarf nachgeladen)
@@ -235,6 +240,7 @@ def _health(runs, D, legs, now):
         "stopped": last.get("stopped", ""), "errors": last.get("errors", [])[:3],
         "day": {k: sum(r.get(k, 0) for r in day_runs) for k in ("ok", "blocked", "fail")},
         "ryanair": next(({**r["ryanair"], "ts": r["ts"]} for r in reversed(runs) if r.get("ryanair")), None),
+        "tp": next(({**r["tp"], "ts": r["ts"]} for r in reversed(runs) if (r.get("tp") or {}).get("calls")), None),
         "runs": len(runs),
         "directDays": sum(1 for r in D.values() for v in r.values() if v[0]),
         "legDays": sum(1 for r in legs.values() for v in r.values() if v[0]),
