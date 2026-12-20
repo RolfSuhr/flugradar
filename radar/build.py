@@ -228,8 +228,9 @@ def _source(store, runs):
             g = [r for r in csv.DictReader(f) if r["src"] == "g"]
         if g:
             share[g[0]["ts"]] = sum(1 for r in g if r["min"]) / len(g)
+    asked = lambda r: r.get("ok", 0) + r.get("blocked", 0) + r.get("fail", 0) > 0   # Läufe ohne Google-Abfrage sagen nichts
     seq = [(r["ts"], r["outage"] if "outage" in r else share[r["ts"]] < 0.2)
-           for r in runs if "outage" in r or r.get("ts") in share]
+           for r in runs if ("outage" in r and asked(r)) or ("outage" not in r and r.get("ts") in share)]
     since = None
     for ts, bad in reversed(seq):
         if not bad:

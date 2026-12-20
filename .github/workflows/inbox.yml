@@ -1,0 +1,56 @@
+name: Browser-Sammler
+
+# Lieferung der Chrome-Erweiterung (gzip + base64) → Branch inbox → Radar-Kurzlauf (nur einlesen + Seite bauen)
+on:
+  workflow_dispatch:
+    inputs:
+      p:
+        description: "Lieferung (gzip, base64) – kommt vom Browser-Sammler"
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: inbox
+  cancel-in-progress: false
+
+jobs:
+  inbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      P: ${{ inputs.p }}
+      REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+    steps:
+      - name: Lieferung prüfen
+        id: check
+        run: |
+          [ "${#P}" -le 60000 ] || { echo "Lieferung zu groß"; exit 1; }
+          printf '%s' "$P" | base64 -d > /tmp/in.gz || { echo "kein base64"; exit 1; }
+          gzip -t /tmp/in.gz || { echo "kein gzip"; exit 1; }
+          kind=$(python3 -c "import gzip,json; j=json.loads(gzip.open('/tmp/in.gz').read()); assert isinstance(j,dict) and j.get('v')==1; print('test' if j.get('test') else 'data')")
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "Lieferung: $kind, $(stat -c %s /tmp/in.gz) Bytes"
+
+      - name: Ablegen (Branch inbox; Lieferungen älter als 30 Tage löschen)
+        if: steps.check.outputs.kind == 'data'
+        run: |
+          mkdir w && cd w && git init -q -b inbox
+          if git fetch -q "$REMOTE" inbox 2>/dev/null; then git reset -q --hard FETCH_HEAD; fi
+          mkdir -p in && cp /tmp/in.gz "in/$(date -u +%Y%m%d-%H%M%S)-${GITHUB_RUN_ID}.json.gz"
+          cut=$(date -u -d '30 days ago' +%Y%m%d)
+          for f in in/*.json.gz; do n=$(basename "$f"); if [[ "${n:0:8}" < "$cut" ]]; then rm -f "$f"; fi; done
+          git add -A
+          git -c user.name="flugradar-bot" -c user.email="flugradar-bot@users.noreply.github.com" commit -qm "Lieferung $(date -u +%FT%H:%MZ)"
+          git push -q "$REMOTE" HEAD:inbox
+
+      - name: Radar-Kurzlauf anstoßen (falls nicht schon einer wartet)
+        if: steps.check.outputs.kind == 'data'
+        run: |
+          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow radar.yml --limit 20 --json status \
+              --jq '[.[]|select(.status=="queued" or .status=="pending" or .status=="waiting" or .status=="requested")]|length')
+          if [ "$n" = "0" ]; then gh workflow run radar.yml -R "$GITHUB_REPOSITORY" -f mode=inbox && echo "Kurzlauf gestartet"
+          else echo "Ein Lauf wartet schon – er übernimmt die Lieferung"; fi

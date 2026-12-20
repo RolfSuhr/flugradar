@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Flugradar-Sammler",
+  "version": "1.0.0",
+  "description": "Übernimmt Preise, die du in Google Flights ansiehst, in deinen Flugradar (Hamburg ⇄ Gran Canaria).",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": ["https://api.github.com/*"],
+  "background": {"service_worker": "background.js"},
+  "content_scripts": [
+    {"matches": ["https://www.google.com/travel/flights*", "https://www.google.de/travel/flights*"],
+     "js": ["hook.js"], "run_at": "document_start", "world": "MAIN"},
+    {"matches": ["https://www.google.com/travel/flights*", "https://www.google.de/travel/flights*"],
+     "js": ["relay.js"], "run_at": "document_start"},
+    {"matches": ["https://rolfsuhr.github.io/flugradar/*"], "js": ["radar.js"], "run_at": "document_start"}
+  ],
+  "action": {"default_title": "Flugradar-Sammler", "default_popup": "popup.html", "default_icon": {"128": "icon128.png"}},
+  "options_page": "options.html",
+  "icons": {"128": "icon128.png"}
+}

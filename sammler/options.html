@@ -1,0 +1,15 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Flugradar-Sammler – Einstellungen</title>
+<style>body{font:15px system-ui,sans-serif;max-width:620px;margin:24px auto;color:#1d2b36;padding:0 12px}label{display:block;margin:14px 0 4px;font-weight:600}
+input[type=text],input[type=password]{width:100%;padding:8px;border:1px solid #c9d3da;border-radius:8px;font:inherit}
+button{border:0;border-radius:8px;padding:9px 14px;background:#1f7a8c;color:#fff;cursor:pointer;margin-right:8px}.k{color:#5b6b78;font-size:13px}
+#msg{margin-top:12px}.ok{color:#1b7a3a}.bad{color:#b3261e}</style>
+<h1>Flugradar-Sammler</h1>
+<label for="token">GitHub-Token</label>
+<input id="token" type="password" autocomplete="off" placeholder="github_pat_…">
+<p class="k">Fine-grained Token, nur für das Repository <b>flugradar</b>, Berechtigung <b>Actions: Read and write</b>. Mehr Rechte braucht es nicht. Der Token bleibt nur in diesem Browser gespeichert.</p>
+<label for="repo">Repository</label>
+<input id="repo" type="text" value="RolfSuhr/flugradar">
+<label><input id="debug" type="checkbox"> Rohdaten zur Fehlersuche mitschicken</label>
+<p><button id="save">Speichern</button><button id="test">Verbindung testen</button></p>
+<div id="msg"></div>
+<script src="options.js"></script></html>

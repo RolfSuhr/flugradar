@@ -46,6 +46,8 @@ nav a.on{color:#fff;border-color:var(--sun)}
 nav a:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
 .warn{background:#fff3cd;color:#5c4400;padding:10px 14px;border-radius:10px;margin:12px 0;font-size:15px}
 .note{background:#e6f2f4;color:#16495a;padding:10px 14px;border-radius:10px;margin:12px 0;font-size:15px}
+.note .btn,.warn .btn{margin-top:8px;min-height:36px;padding:6px 12px}
+#samBox{position:fixed;right:12px;bottom:12px;max-width:340px;background:#16495a;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.25);z-index:50}
 </style>
 <header class="band">
   <div class="wrap">
@@ -427,6 +429,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
     <h2>Datenstand</h2>
     <div class="stat" id="stats"></div>
     <p class="mini" id="health"></p>
+    <p class="mini">Browser-Sammler (Chrome am Computer): Preise, die du in Google Flights ansiehst, landen automatisch im Radar. <a href="flugradar-sammler.zip">Erweiterung herunterladen</a> · Einrichtung steht im README.</p>
     <div class="links"><a href="backup/flugradar-backup.zip" download>Backup herunterladen (Code, Daten, fertige Webseite)</a></div>
     <p class="mini">Wird bei jedem Lauf neu erstellt. Die Anleitung im Paket erklärt, wie der Radar auf einem anderen GitHub-Konto, einem eigenen Rechner oder Webspace weiterläuft.</p>
   </div>
@@ -478,6 +481,22 @@ function links(o,d,day,pax,fr){
 const SRC={a:'Aviasales-Suchen (Preise bis 2 Tage alt)',s:'Google-Preiskalender (über SerpApi)',b:'Google Flights (Browser-Sammler)'};
 const SRCS={a:'Aviasales, ',s:'Google-Kalender, ',b:'Google Flights, '};
 const srcNote=s=>SRC[s]?` · Quelle: ${SRC[s]}`:'';
+// ---------- Browser-Sammler (Chrome-Erweiterung meldet sich über data-sammler) ----------
+const SAM=()=>document.documentElement.dataset.sammler==='1';
+function samJobs(pairs,from,to){const J=[];
+  for(const [o,d] of pairs){let x=from;while(x<=to){J.push({url:gLink([o],[d],x,1),label:`${o} → ${d} ab ${fD(x)}`});x=add(x,60)}}
+  return J.slice(0,12)}
+function samRun(jobs){if(!SAM()||!jobs.length)return;
+  let b=document.getElementById('samBox');if(!b){b=document.createElement('div');b.id='samBox';document.body.append(b)}
+  b.hidden=false;b.textContent=`Öffne Google Flights im Hintergrund … 0/${jobs.length}`;
+  postMessage({__frj:1,jobs},location.origin)}
+addEventListener('message',e=>{const d=e.data,b=document.getElementById('samBox');if(e.source!==window||!d||d.__frp!==1||!b)return;
+  if(d.done){b.textContent=d.ok?`✓ ${d.days} Tage aus Google übernommen. Der Radar rechnet neu – in ein paar Minuten neu laden.`:`✗ ${d.err||'Fehler beim Senden'}`;setTimeout(()=>b.hidden=true,d.ok?25000:40000)}
+  else b.textContent=`Google Flights ${d.i}/${d.n}${d.label?` · ${d.label}`:''}${d.days?` · ${d.days} Tage bisher`:''} …`});
+addEventListener('click',e=>{const x=e.target.closest('[data-sam]');if(!x||!D)return;
+  const P=[[D.home,D.dest],[D.dest,D.home]];
+  if(x.dataset.sam==='all')samRun(samJobs(P,add(D.today,1),add(D.today,150)));
+  else{const F=store.get('flex',{});if(F.from&&F.to)samRun(samJobs(P,F.from,F.to))}});
 const NC={cache:'no-cache'};   // Daten immer beim Server nachfragen (sonst passt alte Datei nicht zur neuen Seite)
 let D=null, LEGS=null, legsP=null, HOL=new Map(), HUB={}, HUBN={}, GN={}, view='start';
 const OUT=()=>`${D.home}-${D.dest}`, RET=()=>`${D.dest}-${D.home}`;
@@ -692,7 +711,8 @@ async function renderFlex(){
     res.push({tot:x.tot+y.tot,a,b,n,x,y})}
   res.sort((p,q)=>p.tot-q.tot);
   const top=[],seen=new Set();for(const r of res){const k=r.a+(r.x.stop?viaName(r.x.stop):'')+(r.y.stop?viaName(r.y.stop):'');if(seen.has(k))continue;seen.add(k);top.push(r);if(top.length>=20)break}
-  $('#fInfo').textContent=res.length?`${res.length.toLocaleString('de-DE')} Kombinationen geprüft – die 20 günstigsten, Preise pro Person:`:'';
+  $('#fInfo').innerHTML=(res.length?`${res.length.toLocaleString('de-DE')} Kombinationen geprüft – die 20 günstigsten, Preise pro Person:`:'')+
+    (SAM()?` <button type="button" class="btn ghost" data-sam="flex" style="min-height:34px;padding:4px 10px">Zeitraum mit Google aktualisieren</button>`:'');
   $('#fRes').innerHTML=top.length?top.map(r=>{const P=[...r.x.parts,...r.y.parts],st=P[0].day,end=P[P.length-1].day;
     const extra=[r.x.stop?`${r.x.stop.n} N. ${esc(viaName(r.x.stop))}`:'',r.y.stop?`${r.y.stop.n} N. ${esc(viaName(r.y.stop))}`:''].filter(Boolean).join(' · ');
     return `<div class="ri"><div class="top"><b>${fD(st)} – ${fD(end)}</b><span class="price">${fP(r.tot)}</span></div>
@@ -1116,7 +1136,7 @@ function header(){
     document.querySelector('main').insertAdjacentHTML('afterbegin',`<div class="${spOn?'note':'warn'}" style="margin-top:12px" id="srcBox"><b>Google sperrt seit ${td} direkte Abfragen.</b> ${spOn
       ?`Die Preise kommen jetzt aus Googles Preiskalender (über SerpApi, ${sp.left} Abrufe übrig${rn?` bis ${rn}`:''}) und von Aviasales. Bei Kalenderpreisen fehlen teils Airline und Uhrzeit.`
       :tpOn?'Der Radar nutzt jetzt Aviasales: Preise, die Reisende in den letzten 2 Tagen gefunden haben – lückenhafter als Google, aber aktuell. Wo Aviasales nichts kennt, steht der letzte Google-Preis mit seinem Alter.'
-      :'Angezeigt werden die letzten bekannten Preise – wie alt sie sind, steht jeweils dabei.'} Vor dem Buchen bitte über „Prüfen“ den aktuellen Preis ansehen.</div>`)}
+      :'Angezeigt werden die letzten bekannten Preise – wie alt sie sind, steht jeweils dabei.'} Vor dem Buchen bitte über „Prüfen“ den aktuellen Preis ansehen.${SAM()?'<br><button type="button" class="btn" data-sam="all">Hamburg ⇄ Gran Canaria jetzt mit Google aktualisieren</button>':''}</div>`)}
   else if(old>30)$('#headline').insertAdjacentHTML('afterend',`<div class="warn">Achtung: Die Daten sind ${Math.round(old/24)} Tage alt – der automatische Abruf hakt gerade.</div>`);
 }
 function route(){

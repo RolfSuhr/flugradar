@@ -23,7 +23,7 @@ on:
 
   push:
     branches: [main]
-    paths: ["radar/**", "site/**", ".github/workflows/**", "requirements.txt"]
+    paths: ["radar/**", "site/**", "sammler/**", ".github/workflows/**", "requirements.txt"]
 
 permissions:
   contents: write
@@ -86,6 +86,10 @@ jobs:
 
       - name: Webseite bauen
         run: python -m radar.build --store store --out _site
+
+      - name: Browser-Sammler packen (Download auf der Seite)
+        continue-on-error: true
+        run: cd sammler && zip -qr ../_site/flugradar-sammler.zip .
 
       - name: Backup packen (Code, Daten, fertige Webseite → backup/flugradar-backup.zip)
         continue-on-error: true
