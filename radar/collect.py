@@ -156,7 +156,7 @@ def main():
         # Probe zuerst: liefern 8 Direktflug-Tage kaum Flüge, ist die Quelle gestört → nichts überschreiben, Lauf beenden
         probe = [x for x in q if x[0] == "direct"][:8] or q[:8]
         res = _google(probe, stats, a.workers, a.minutes * 60)
-        if len(res) >= 6 and sum(1 for r in res if r[4]) < 2:
+        if sum(1 for r in res if r[4]) < 2:      # leer oder gesperrt – egal warum: nicht weiter anfragen
             stats.update(outage=True, stopped="Quelle liefert keine Flüge (Probe)")
             _store(res, st, rows, ts, today, stats, keep_empty=False)
         else:
