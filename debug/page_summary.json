@@ -1,0 +1,44 @@
+{
+ "status": 200,
+ "final_url": "https://www.google.com/travel/flights?tfs=CBwQAhogEgoyMDI3LTAyLTE4KABqBwgBEgNIQU1yBwgBEgNMUEFAAUgBcAGYAQI&hl=de&gl=DE&curr=EUR",
+ "len": 1894424,
+ "blocks": [
+  [
+   "ds:0",
+   306
+  ],
+  [
+   "ds:3",
+   3621
+  ],
+  [
+   "ds:4",
+   2590
+  ],
+  [
+   "ds:2",
+   72
+  ],
+  [
+   "ds:1",
+   204
+  ],
+  [
+   "ds:6",
+   111
+  ],
+  [
+   "ds:5",
+   2420
+  ]
+ ],
+ "hits": {
+  "Condor": 0,
+  "Eurowings": 0,
+  "LPA": 0,
+  "Gran Canaria": 0,
+  "€": 2,
+  "batchexecute": 0,
+  "GetShoppingResults": 0
+ }
+}

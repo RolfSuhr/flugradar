@@ -1,0 +1,543 @@
+{
+ "HAM-LPA 2027-01 | v3 prices_for_dates de": {
+  "tage": 12,
+  "beispiel": [
+   "2027-01-01",
+   "2027-01-04",
+   "2027-01-05",
+   "2027-01-06"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[{\"flight_number\": \"7266\", \"link\": \"/search/HAM0101LPA1?t=EW17987874001798801800000300HAMLPA_6d57b900c0ab48ef02e16f91989e881d_7475&search_date=16122026&expected_price_uuid=01a280c8-6d21-8030-ea8f-abf922492daa&static_fare_key=TY%7CP1%7CH0%7CL0%7CCH0%7CR0%7CTBC0&itinerary_key=tYxAw7T0Auk8qL7rCBEB_A&ex"
+ },
+ "HAM-LPA 2027-01 | v3 prices_for_dates": {
+  "tage": 12,
+  "beispiel": [
+   "2027-01-01",
+   "2027-01-04",
+   "2027-01-05",
+   "2027-01-06"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[{\"flight_number\": \"7266\", \"link\": \"/search/HAM0101LPA1?t=EW17987874001798801800000300HAMLPA_6d57b900c0ab48ef02e16f91989e881d_7475&search_date=16122026&expected_price_uuid=01a280c8-6d21-8030-ea8f-abf922492daa&static_fare_key=TY%7CP1%7CH0%7CL0%7CCH0%7CR0%7CTBC0&itinerary_key=tYxAw7T0Auk8qL7rCBEB_A&ex"
+ },
+ "HAM-LPA 2027-01 | v1 calendar": {
+  "tage": 1,
+  "beispiel": [
+   "2026-12-21"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"2026-12-21\": {\"origin\": \"HAM\", \"destination\": \"LPA\", \"airline\": \"DE\", \"departure_at\": \"2026-12-21T09:20:00+01:00\", \"return_at\": \"2026-12-27T13:35:00Z\", \"expires_at\": \"2026-12-20T13:46:38Z\", \"price\": 153, \"flight_number\": 1518, \"transfers\": 0}, \"2026-12-31\": {\"origin\": \"HAM\", \"destination\": \"LPA\", "
+ },
+ "HAM-LPA 2027-01 | v2 month-matrix": {
+  "tage": 11,
+  "beispiel": [
+   "2027-01-01",
+   "2027-01-02",
+   "2027-01-03",
+   "2027-01-07"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[{\"depart_date\": \"2027-01-18\", \"origin\": \"HAM\", \"destination\": \"LPA\", \"gate\": \"eSky\", \"return_date\": \"\", \"found_at\": \"2026-12-14T09:13:06Z\", \"trip_class\": 0, \"value\": 67, \"number_of_changes\": 1, \"duration\": 1635, \"distance\": 3528, \"show_to_affiliates\": true, \"actual\": true}, {\"depart_date\": \"2027-01"
+ },
+ "HAM-LPA 2027-01 | v1 direct": {
+  "tage": 1,
+  "beispiel": [
+   "2027-01-11"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"LPA\": {\"0\": {\"airline\": \"EW\", \"departure_at\": \"2027-01-11T10:50:00+01:00\", \"return_at\": \"2027-01-23T15:35:00Z\", \"expires_at\": \"2026-12-20T13:46:40Z\", \"price\": 305, \"flight_number\": 7266, \"duration\": 595, \"duration_to\": 300, \"duration_back\": 295}}}"
+ },
+ "HAM-LPA 2027-02 | v3 prices_for_dates de": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "HAM-LPA 2027-02 | v3 prices_for_dates": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "HAM-LPA 2027-02 | v1 calendar": {
+  "tage": 1,
+  "beispiel": [
+   "2026-12-21"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"2026-12-21\": {\"origin\": \"HAM\", \"destination\": \"LPA\", \"airline\": \"DE\", \"departure_at\": \"2026-12-21T09:20:00+01:00\", \"return_at\": \"2026-12-27T13:35:00Z\", \"expires_at\": \"2026-12-20T13:46:44Z\", \"price\": 153, \"flight_number\": 1518, \"transfers\": 0}, \"2026-12-31\": {\"origin\": \"HAM\", \"destination\": \"LPA\", "
+ },
+ "HAM-LPA 2027-02 | v2 month-matrix": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "HAM-LPA 2027-02 | v1 direct": {
+  "tage": 1,
+  "beispiel": [
+   "2027-02-21"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"LPA\": {\"0\": {\"airline\": \"EW\", \"departure_at\": \"2027-02-21T06:55:00+01:00\", \"return_at\": \"2027-02-27T15:35:00Z\", \"expires_at\": \"2026-12-20T13:46:46Z\", \"price\": 471, \"flight_number\": 7264, \"duration\": 595, \"duration_to\": 300, \"duration_back\": 295}}}"
+ },
+ "HAM-LPA 2027-04 | v3 prices_for_dates de": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "HAM-LPA 2027-04 | v3 prices_for_dates": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "HAM-LPA 2027-04 | v1 calendar": {
+  "tage": 1,
+  "beispiel": [
+   "2026-12-21"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"2026-12-21\": {\"origin\": \"HAM\", \"destination\": \"LPA\", \"airline\": \"DE\", \"departure_at\": \"2026-12-21T09:20:00+01:00\", \"return_at\": \"2026-12-27T13:35:00Z\", \"expires_at\": \"2026-12-20T13:46:50Z\", \"price\": 153, \"flight_number\": 1518, \"transfers\": 0}, \"2026-12-31\": {\"origin\": \"HAM\", \"destination\": \"LPA\", "
+ },
+ "HAM-LPA 2027-04 | v2 month-matrix": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "HAM-LPA 2027-04 | v1 direct": {
+  "tage": 1,
+  "beispiel": [
+   "2027-04-10"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"LPA\": {\"0\": {\"airline\": \"EW\", \"departure_at\": \"2027-04-10T12:00:00+02:00\", \"return_at\": \"2027-04-17T16:45:00+01:00\", \"expires_at\": \"2026-12-20T13:46:52Z\", \"price\": 472, \"flight_number\": 7266, \"duration\": 595, \"duration_to\": 305, \"duration_back\": 290}}}"
+ },
+ "LPA-HAM 2027-01 | v3 prices_for_dates de": {
+  "tage": 3,
+  "beispiel": [
+   "2027-01-08",
+   "2027-01-22",
+   "2027-01-23"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[{\"flight_number\": \"1519\", \"link\": \"/search/LPA2201HAM1?t=DE18006246001800646200000300LPAHAM_05d88e4f7c1c7947db281cdaf6cdb15a_15753&search_date=14122026&expected_price_uuid=01a273d4-abec-8030-ea48-a44fc718b349&static_fare_key=TY%7CP1%7CH0%7CL1_1_20%7CCH0%7CR0%7CTBC1&itinerary_key=X0M3uRsZvHKvZiyFSMZ"
+ },
+ "LPA-HAM 2027-01 | v3 prices_for_dates": {
+  "tage": 3,
+  "beispiel": [
+   "2027-01-08",
+   "2027-01-22",
+   "2027-01-23"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[{\"flight_number\": \"1519\", \"link\": \"/search/LPA2201HAM1?t=DE18006246001800646200000300LPAHAM_05d88e4f7c1c7947db281cdaf6cdb15a_15753&search_date=14122026&expected_price_uuid=01a273d4-abec-8030-ea48-a44fc718b349&static_fare_key=TY%7CP1%7CH0%7CL1_1_20%7CCH0%7CR0%7CTBC1&itinerary_key=X0M3uRsZvHKvZiyFSMZ"
+ },
+ "LPA-HAM 2027-01 | v1 calendar": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"2026-12-31\": {\"origin\": \"LPA\", \"destination\": \"HAM\", \"airline\": \"I2\", \"departure_at\": \"2026-12-31T06:50:00Z\", \"return_at\": \"2027-01-08T21:05:00+01:00\", \"expires_at\": \"2026-12-20T13:46:56Z\", \"price\": 205, \"flight_number\": 1630, \"transfers\": 1}}"
+ },
+ "LPA-HAM 2027-01 | v2 month-matrix": {
+  "tage": 13,
+  "beispiel": [
+   "2027-01-09",
+   "2027-01-10",
+   "2027-01-11",
+   "2027-01-12"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[{\"depart_date\": \"2027-01-23\", \"origin\": \"LPA\", \"destination\": \"HAM\", \"gate\": \"Kiwi.com\", \"return_date\": \"\", \"found_at\": \"2026-12-14T09:14:23Z\", \"trip_class\": 0, \"value\": 79, \"number_of_changes\": 2, \"duration\": 1890, \"distance\": 3528, \"show_to_affiliates\": true, \"actual\": true}, {\"depart_date\": \"202"
+ },
+ "LPA-HAM 2027-01 | v1 direct": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{}"
+ },
+ "LPA-HAM 2027-02 | v3 prices_for_dates de": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-HAM 2027-02 | v3 prices_for_dates": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-HAM 2027-02 | v1 calendar": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"2026-12-31\": {\"origin\": \"LPA\", \"destination\": \"HAM\", \"airline\": \"I2\", \"departure_at\": \"2026-12-31T06:50:00Z\", \"return_at\": \"2027-01-08T21:05:00+01:00\", \"expires_at\": \"2026-12-20T13:47:02Z\", \"price\": 205, \"flight_number\": 1630, \"transfers\": 1}}"
+ },
+ "LPA-HAM 2027-02 | v2 month-matrix": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-HAM 2027-02 | v1 direct": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{}"
+ },
+ "LPA-HAM 2027-04 | v3 prices_for_dates de": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-HAM 2027-04 | v3 prices_for_dates": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-HAM 2027-04 | v1 calendar": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"2026-12-31\": {\"origin\": \"LPA\", \"destination\": \"HAM\", \"airline\": \"I2\", \"departure_at\": \"2026-12-31T06:50:00Z\", \"return_at\": \"2027-01-08T21:05:00+01:00\", \"expires_at\": \"2026-12-20T13:47:08Z\", \"price\": 205, \"flight_number\": 1630, \"transfers\": 1}}"
+ },
+ "LPA-HAM 2027-04 | v2 month-matrix": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-HAM 2027-04 | v1 direct": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{}"
+ },
+ "LPA-DUB 2027-01 | v3 prices_for_dates de": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-DUB 2027-01 | v3 prices_for_dates": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-DUB 2027-01 | v1 calendar": {
+  "tage": 1,
+  "beispiel": [
+   "2027-05-21"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"2027-05-21\": {\"origin\": \"LPA\", \"destination\": \"DUB\", \"airline\": \"FR\", \"departure_at\": \"2027-05-21T20:25:00+01:00\", \"return_at\": \"2027-05-23T15:40:00+01:00\", \"expires_at\": \"2026-12-20T13:47:14Z\", \"price\": 199, \"flight_number\": 95, \"transfers\": 0}}"
+ },
+ "LPA-DUB 2027-01 | v2 month-matrix": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-DUB 2027-01 | v1 direct": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{}"
+ },
+ "LPA-DUB 2027-02 | v3 prices_for_dates de": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-DUB 2027-02 | v3 prices_for_dates": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-DUB 2027-02 | v1 calendar": {
+  "tage": 1,
+  "beispiel": [
+   "2027-05-21"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"2027-05-21\": {\"origin\": \"LPA\", \"destination\": \"DUB\", \"airline\": \"FR\", \"departure_at\": \"2027-05-21T20:25:00+01:00\", \"return_at\": \"2027-05-23T15:40:00+01:00\", \"expires_at\": \"2026-12-20T13:47:20Z\", \"price\": 199, \"flight_number\": 95, \"transfers\": 0}}"
+ },
+ "LPA-DUB 2027-02 | v2 month-matrix": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-DUB 2027-02 | v1 direct": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{}"
+ },
+ "LPA-DUB 2027-04 | v3 prices_for_dates de": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-DUB 2027-04 | v3 prices_for_dates": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-DUB 2027-04 | v1 calendar": {
+  "tage": 1,
+  "beispiel": [
+   "2027-05-21"
+  ],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{\"2027-05-21\": {\"origin\": \"LPA\", \"destination\": \"DUB\", \"airline\": \"FR\", \"departure_at\": \"2027-05-21T20:25:00+01:00\", \"return_at\": \"2027-05-23T15:40:00+01:00\", \"expires_at\": \"2026-12-20T13:47:26Z\", \"price\": 199, \"flight_number\": 95, \"transfers\": 0}}"
+ },
+ "LPA-DUB 2027-04 | v2 month-matrix": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "[]"
+ },
+ "LPA-DUB 2027-04 | v1 direct": {
+  "tage": 0,
+  "beispiel": [],
+  "fehler": null,
+  "keys": [
+   "data",
+   "currency",
+   "success"
+  ],
+  "probe": "{}"
+ }
+}
