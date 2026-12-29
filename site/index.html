@@ -604,7 +604,7 @@ const NC={cache:'no-cache'};   // Daten immer beim Server nachfragen (sonst pass
 let D=null, LEGS=null, legsP=null, HOL=new Map(), HUB={}, HUBN={}, GN={}, view='start';
 let APS=null, apsP=null, EXP=null, expP=null;   // alle Flughäfen (Flugsuche) · Entdecken: alle Ziele je Monat + Umsteigepreise
 const OUT=()=>`${D.home}-${D.dest}`, RET=()=>`${D.dest}-${D.home}`;
-const city=c=>c===D.dest?'Gran Canaria':c===D.home?'Hamburg':c==='LBC'?'Lübeck':(HUB[c]||D.airports[c]?.c||APS?.[c]?.c||c);
+const city=c=>c===D.dest?'Gran Canaria':c===D.home?'Hamburg':c==='LBC'?'Lübeck':(HUB[c]||APS?.[c]?.c||D.airports[c]?.c||c);   // APS: deutsche Namen (Danzig, Belgrad …)
 const al=c=>D.airlines[c]||c;
 const sig=a=>a&&SIG[a.s]?`<span class="pill ${SIG[a.s][1]}">${SIG[a.s][0]}</span>`:'';
 const holOf=day=>HOL.get(day);
@@ -993,7 +993,7 @@ function gsExplore(){const R=$('#gsRes'),os=GS.os,mine=o=>[D.direct,LEGS||{}].so
     ${L.length?`<div class="gsl"><h3>${MNL[mm-1]} · ${L.length} Ziele</h3>${show.map(r=>`<div class="gsr" data-gx="${esc(r.o)}|${esc(r.d)}|${day(r)}">
       <span class="gsa" style="background:${alCol(r.d)}">${esc(r.d)}</span>
       <span class="t">${esc(city(r.d))}<small class="mini"> · ${esc(CNAME(APS?.[r.d]?.cc||''))}</small></span><span class="pr">${fP(r.p)}<small>${GS.pax>1?`${fP(r.p*GS.pax)} für ${GS.pax}`:'p. P.'}</small></span>
-      <span class="m">${r.st?`${r.st} Stopp${r.st>1?'s':''}`:'Nonstop'} · ${esc(al(r.al))} · am ${r.k}.${mm}. ab ${esc(r.o)}${r.src==='Ryanair'?'':` · ${r.src}`}</span></div>`).join('')}
+      <span class="m">${[r.st?`${r.st} Stopp${r.st>1?'s':''}`:'Nonstop',r.al?esc(al(r.al)):'',`am ${r.k}.${mm}. ab ${esc(r.o)}`,r.src==='Ryanair'?'':r.src].filter(Boolean).join(' · ')}</span></div>`).join('')}
       ${L.length>show.length?`<button type="button" class="gsmore" data-gxn="1">Weitere ${L.length-show.length} Ziele anzeigen</button>`:''}</div>`
       :`<div class="empty">Für ${MNL[mm-1]} sind noch keine Preise da – der Radar sammelt sie nach und nach (alle paar Stunden).</div>`}</div>`}
 const routeKnown=(os,ds)=>{for(let k=1;k<=330;k++)if(dayBest(os,ds,add(D.today,k)))return true;return false};
