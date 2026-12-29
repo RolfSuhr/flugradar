@@ -415,6 +415,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
     </form>
     <div class="chips" id="lmAps" style="margin-top:8px"></div>
   </div>
+  <div class="card" id="lmFacts" hidden></div>
   <div class="card"><h2 id="lmH">Günstigster Weg je Tag</h2><p class="mini" id="lmInfo"></p><div id="lmBest"></div></div>
   <div class="card"><h2>Alle Flughäfen im Vergleich</h2><p class="mini">Preis pro Person inklusive Weiterfahrt (Richtwert). Grün ist der günstigste Tag je Flughafen, „–“ heißt: kein Flug oder noch nicht geprüft.</p><div class="lmscroll" id="lmTab"></div></div>
   <div class="card"><h2>Veranstalter-Restplätze selbst prüfen</h2>
@@ -787,7 +788,7 @@ function legCard(r,day,pax,title){
     <div class="mini">${fDL(day)} · ${city(o)} → ${city(d)} · Stand ${fAge(age)}${srcNote(v[5])}</div>
     ${p==null?'<div class="empty">An diesem Tag gibt es keinen Nonstop-Flug.</div>':`
     <div class="adv"><div class="row" style="justify-content:space-between">${sig(a)}<span class="price">${fP(p)} <span class="mini">p. P.</span></span></div>
-      <p>${esc(a?.t||'')}</p>
+      <p>${esc(a?.t||'')}</p>${a?.flow===1?'<p class="mini"><span class="tag">Mit dem Ferienstrom</span> Diese Richtung fliegen jetzt alle Ferienreisenden – meist teurer als gegen den Strom.</p>':a?.flow===-1?'<p class="mini"><span class="tag ch">Gegen den Ferienstrom</span> Meist deutlich günstiger, oft bis kurz vor Abflug.</p>':''}
       ${gauge(v[4],p)}
       ${fcBlock(a?.fc)}
       ${ladderBlock(r,fl,a?.next)}
@@ -1424,6 +1425,18 @@ function lmX(a,dt){return (D.lm?.kiel?.[a]||[]).filter(o=>!o[4]||dt).map(o=>({m:
   .sort((x,y)=>x.c-y.c||x.min-y.min)[0]||null}
 function lmF(a,day){const r=lmDir==='home'?`${D.dest}-${a}`:`${a}-${D.dest}`,v=(a===D.home?D.direct[r]:LEGS?.[r])?.[day];
   if(!v||!v[0])return null;const f=(v[2]||[])[0]||[];return {p:v[0],age:v[1],al:f[1],dep:f[3],arr:f[4],src:a===D.home?v[5]:v[3]}}
+// Was kurz vor Abflug bisher passierte + Ferienstrom (aus den Daten des Radars)
+function lmFacts(){const el=$('#lmFacts'),M=D.model||{},S=M.lm||{},F=(M.flow||[]).filter(f=>f.out?.with&&f.out?.against||f.ret?.with&&f.ret?.against);
+  const st=(r,lab)=>{const x=S[r];return x&&x.n?`<li><b>${lab}:</b> in ${x.k} von ${x.n} Fällen gab es in den letzten 14 Tagen zwischendurch einen mindestens 3 % günstigeren Preis${x.med!=null?`; 3 Tage vorher lag er im Mittel ${Math.abs(Math.round(x.med*100))} % ${x.med<=0?'unter':'über'} dem Preis 14 Tage vorher`:''}.</li>`:''};
+  const ft=F.map(f=>{const g=(x,lab)=>x?.with&&x?.against?`${lab} gegen den Strom ${fP(x.against)} statt ${fP(x.with)}`:'';
+    return `<li><b>${esc(f.name)}</b> (${fD(f.from)}–${fD(f.to)}): ${[g(f.out,'Hinflug'),g(f.ret,'Rückflug')].filter(Boolean).join(' · ')} (Mittel der aktuellen Preise)</li>`}).join('');
+  const all=[...(D.lm?.aps||[])].flatMap(a=>[[D.dest,a],[a,D.dest]]);
+  const btn=SAM()?`<button type="button" class="btn mbtn" data-samj='${esc(JSON.stringify(samJobs(all,add(D.today,1),add(D.today,21))))}'>Alle Last-Minute-Strecken jetzt bei Google prüfen (≈ 4 Min.)</button>`:'';
+  el.hidden=!(st(OUT(),'')||ft||btn);
+  el.innerHTML=`<h2>Kurz vor Abflug: was der Radar bisher gesehen hat</h2>
+    ${st(OUT(),'x')||st(RET(),'x')?`<ul class="mini" style="padding-left:18px;margin:6px 0">${st(OUT(),`Hamburg → Gran Canaria`)}${st(RET(),`Gran Canaria → Hamburg`)}</ul><p class="mini">Nur abgeflogene Tage aus den letzten Wochen – noch wenig Erfahrung, deshalb keine Prognose. Wer flexibel ist, schaut in den letzten 2 Wochen täglich; wer fest plant, bucht vorher – Flüge können ausbuchen.</p>`:''}
+    ${ft?`<h3 style="margin:12px 0 4px">Gegen den Ferienstrom fliegen</h3><ul class="mini" style="padding-left:18px;margin:4px 0">${ft}</ul><p class="mini">Mit dem Strom = hin zum Ferienbeginn, zurück zum Ferienende. Gegen den Strom (hin am Ende, zurück am Anfang) sind Flüge meist deutlich günstiger – so wie Hamburg → Gran Canaria an Neujahr.</p>`:''}
+    ${btn?`<div class="row" style="margin-top:8px">${btn}</div><p class="mini">Öffnet nacheinander kurz Google Flights für alle ${all.length} Strecken (nächste 3 Wochen) – die Preise landen im Radar.</p>`:''}`}
 async function renderLM(){
   $$('#lmDir button').forEach(b=>b.classList.toggle('on',b.dataset.v===lmDir));
   const aps=D.lm?.aps||Object.keys(LMN);if(!lmAp.size)aps.forEach(a=>lmAp.add(a));
@@ -1436,6 +1449,7 @@ async function renderLM(){
   const home=lmDir==='home';
   $('#lmH').textContent=home?'Günstigster Weg zurück nach Kiel – je Tag':'Günstigster Weg nach Gran Canaria – je Tag';
   const top=best.find(b=>b.tot===low);
+  lmFacts();
   $('#lmInfo').innerHTML=best.length?`Günstigster Tag: <b>${fDL(top.d)} · ${fP(top.tot)}</b> ${home?'über':'ab'} ${esc(LMN[top.a]||top.a)}. Pro Person: Flug + Weiterfahrt ${home?'nach':'ab'} Kiel (Richtwert).`:'';
   $('#lmBest').innerHTML=best.length?best.map(b=>{const ch=CHARTER.has(b.f.al),x=b.x;
     return `<div class="lmd ${b.tot===low?'top':''}"><div><b>${fDL(b.d)}</b> · ${home?'nach':'ab'} ${esc(LMN[b.a]||b.a)}${ch?' <span class="tag ch">Ferienflieger</span>':''}

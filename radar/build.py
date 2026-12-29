@@ -80,6 +80,8 @@ def main():
     lowm = predict.train_low(dhist, typ, hdays)          # „binnen 30 Tagen noch günstiger?“ (Regression)
     btl = predict.backtest_low(dhist, typ, hdays)         # Rückblick wie im echten Leben (nur damals bekanntes Wissen)
     up_ok = bool(btl and (btl.get("up_bss") or 0) >= predict.UP_SKILL)
+    sh = [h for h in holidays.load(store, today) if h.get("reg") == "DE-SH" and h.get("type") == "school"]   # Ferienstrom (Familie: SH)
+    lms = predict.lastminute_stats(dhist, today, f"{C.HOME}-{C.DEST}", sh)
 
     # Aktuelle Preise je Strecke und Tag
     cur, names = {}, {}
@@ -127,7 +129,8 @@ def main():
                     fc["cf"] = cf
                 elif lf:
                     fc = {"deps": 0, "lower": lf["p"], "save": predict.exp_saving(lf, btl), "cf": cf}
-                adv = predict.advise(day, today, p, ser, curve, nb, hdays, gi, fc, lf, btl)
+                adv = predict.advise(day, today, p, ser, curve, nb, hdays, gi, fc, lf, btl, lms.get(r),
+                                     predict.flow(r == f"{C.HOME}-{C.DEST}", day, sh))
                 adv["next"] = _next_step(lad[r], fl)
                 adv["yoy"] = _yoy(dhist[r], d0, today)
             D[r][day] = [p, age, fl[:6], adv, gi, src]
@@ -159,6 +162,7 @@ def main():
         "model": {"backtest": bt, "cases": (tab.get(()) or [0])[0], "h": predict.H,
                   "low": {**(btl or {}), "n_train": (lowm or {}).get("n"), "deps": (lowm or {}).get("deps"),
                           "base_train": (lowm or {}).get("base"), "p_wait": predict.P_WAIT, "p_buy": predict.P_BUY, "up_ok": up_ok},
+                  "lm": lms, "flow": predict.flow_tips(D, f"{C.HOME}-{C.DEST}", f"{C.DEST}-{C.HOME}", sh, today),
                   "ladder": {r: {al: sorted(int(k) for k, n in v.items() if n >= 2)
                                  for al, v in lad[r].items()} for r in direct}},
         "demand": eurostat.load(store),

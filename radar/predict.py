@@ -86,7 +86,7 @@ def fit(hist, hdays):
 LEVEL = {1: "sehr günstig", 2: "günstig", 3: "üblich", 4: "eher teuer", 5: "teuer"}
 
 
-def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=None, lf=None, btl=None):
+def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=None, lf=None, btl=None, lm=None, fl=0):
     """Ampel + Begründung für einen Abflugtag.
     series: {JJJJMMTT: preis}; gi: Googles Einschätzung [stufe, preis, typisch, diff, von, bis];
     lf: low_forecast (binnen 30 Tagen noch günstiger?), btl: backtest_low (nur nutzen, wenn im Rückblick treffsicher)."""
@@ -116,8 +116,19 @@ def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=N
     sim = (btl or {}).get("sim") or {}
     ev = (f" Im Rückblick-Test zahlte, wer bei diesem Rat wartete, im Schnitt {-sim['paid']:.0%} weniger als bei sofortiger Buchung."
           if sim.get("n", 0) >= 50 and (sim.get("paid") or 0) < -0.01 else "")
-    if L0 <= 14:
-        s, t = "buy", "Kurz vor Abflug: Preise steigen jetzt meist schnell."
+    if L0 <= 3:
+        s, t = "buy", "Abflug in wenigen Tagen – jetzt buchen, wenn es passt."
+    elif L0 <= 14 and lm and lm["n"] >= 8:
+        # Last Minute: kein Modell (zu wenige abgeflogene Tage für einen Rückblick-Test) – ehrlich, was bisher passierte
+        sh_, md = lm["k"] / lm["n"], lm.get("med")
+        s = "good" if sh_ >= 0.6 and (md is None or md <= 0) else "buy"
+        t = (f"Kurz vor Abflug: Bisher gab es auf dieser Strecke in den letzten 14 Tagen in {lm['k']} von {lm['n']} Fällen zwischendurch "
+             f"einen mindestens 3 % günstigeren Preis" + (f" (3 Tage vorher im Mittel {md:+.0%} ggü. 14 Tage vorher)" if md is not None else "")
+             + " – noch wenig Erfahrung. "
+             + ("Wer flexibel ist, schaut täglich; wer fest plant, bucht jetzt – Flüge können ausbuchen." if s == "good"
+                else "Jetzt buchen, wenn der Preis passt."))
+    elif L0 <= 14:
+        s, t = "buy", "Kurz vor Abflug: Jetzt buchen, wenn der Preis passt – Flüge können ausbuchen."
     elif lvl == 1:
         s, t = "buy", f"Ungewöhnlich günstig – unter dem üblichen Preisbereich{rng}. Zuschlagen."
     elif low_ok and lf["p"] >= P_WAIT and L0 > 21 and lvl != 2:
@@ -146,7 +157,7 @@ def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=N
         t += " Günstiger als die Nachbartage."
     by_date = (date.fromisoformat(dep) - timedelta(days=by)).isoformat() if by else None
     return {"s": s, "t": t, "by": by_date, "low": round(low, 2), "n": n, "ch7": ch7, "rel": round(rel, 2),
-            "save": round(saving, 3), "r14": round(rise14, 3), "g": g, "lvl": lvl, "fc": fc, "lf": lf}
+            "save": round(saving, 3), "r14": round(rise14, 3), "g": g, "lvl": lvl, "fc": fc, "lf": lf, "flow": fl}
 
 
 def _pct(p):
@@ -530,3 +541,81 @@ def confidence_low(lf, btl):
             return {"k": "low", "p": lf["p"], "lb": None, "hit": round(hit, 2), "min": bb < b, "base": round(base, 2),
                     "hn": n, "lvl": lvl}
     return {"k": "low", "p": lf["p"], "lb": None, "hit": None, "min": False, "base": None, "hn": 0, "lvl": 0}
+
+
+# ---------------- Last Minute: Ferienstrom + was in den letzten 14 Tagen bisher passierte ----------------
+def flow(out, dep, hol):
+    """+1 = mit dem Ferienstrom (hin zu Ferienbeginn, zurück zum Ferienende: teuer, bucht aus),
+    −1 = dagegen (hin zum Ferienende, zurück zu Ferienbeginn: oft bis zuletzt günstig), 0 = keine Ferien in der Nähe.
+    out: Richtung Heimat → Ziel; hol: Schulferien (Familie, SH) mit from/to."""
+    d = date.fromisoformat(dep)
+    for h in hol:
+        a, b = date.fromisoformat(h["from"]), date.fromisoformat(h["to"])
+        if (b - a).days < 4:
+            continue
+        cut1, cut2 = a + timedelta(days=round((b - a).days * 0.4)), a + timedelta(days=round((b - a).days * 0.6))
+        if a - timedelta(days=3) <= d <= cut1:
+            return 1 if out else -1
+        if cut2 <= d <= b + timedelta(days=2):
+            return -1 if out else 1
+    return 0
+
+
+def lastminute_stats(hist, today, out_route, hol):
+    """Abgeflogene Tage: wurde es in den letzten 13 Tagen noch günstiger als 14 Tage vorher (> 3 %)?
+    → je Strecke und gesamt {n, k (günstiger), med (Änderung 14 → 3 Tage vorher), flow: {−1/0/1: [n, k]}}."""
+    def at(pm, dd, L):
+        for j in range(3):
+            for sg in (1, -1):
+                x = pm.get(dd - timedelta(days=L + sg * j))
+                if x:
+                    return x
+        return None
+    res, ch_all = {}, []
+    for route, ser in hist.items():
+        n = k = 0
+        ch, fl = [], {-1: [0, 0], 0: [0, 0], 1: [0, 0]}
+        for dep, obs in ser.items():
+            dd = date.fromisoformat(dep)
+            if dd >= today:
+                continue
+            pm = {_dt(x): v for x, v in obs.items() if v}
+            p14, p3 = at(pm, dd, 14), at(pm, dd, 3)
+            last = [v for d, v in pm.items() if 0 < (dd - d).days <= 13]
+            if not p14 or not last:
+                continue
+            down = min(last) < p14 * (1 - TH)
+            n += 1
+            k += down
+            f = flow(route == out_route, dep, hol)
+            fl[f][0] += 1
+            fl[f][1] += down
+            if p3:
+                ch.append(p3 / p14 - 1)
+        if n:
+            res[route] = {"n": n, "k": k, "med": round(median(ch), 3) if ch else None, "flow": {str(a): b for a, b in fl.items()}}
+            ch_all += ch
+    n, k = sum(v["n"] for v in res.values()), sum(v["k"] for v in res.values())
+    if n:
+        res["all"] = {"n": n, "k": k, "med": round(median(ch_all), 3) if ch_all else None}
+    return res
+
+
+def flow_tips(D, out_route, ret_route, hol, today):
+    """Je kommende Schulferien: Mittel der aktuellen Preise mit vs. gegen den Ferienstrom, je Richtung."""
+    tips = []
+    for h in hol:
+        a, b = date.fromisoformat(h["from"]), date.fromisoformat(h["to"])
+        if b < today or (b - a).days < 4:
+            continue
+        x = {}
+        for route, out in ((out_route, True), (ret_route, False)):
+            grp = {1: [], -1: []}
+            for day, v in (D.get(route) or {}).items():
+                f = flow(out, day, [h])
+                if f and v[0] and day > today.isoformat():
+                    grp[f].append(v[0])
+            x["out" if out else "ret"] = {"with": round(median(grp[1])) if len(grp[1]) >= 2 else None,
+                                          "against": round(median(grp[-1])) if len(grp[-1]) >= 2 else None}
+        tips.append({"name": h["name"], "from": h["from"], "to": h["to"], **x})
+    return tips

@@ -82,3 +82,10 @@ Mit dem Browser-Sammler kommt „Live bei Google prüfen“ dazu: Die Erweiterun
 
 Mehr Strecken automatisch tagesaktuell: Der SerpApi-Planer richtet sich nach dem Tarif. Ab 1.000 Abrufen/Monat (Starter, 25 $) nimmt er die Zwischenstopp-Strecken dazu (rund 360 Strecken, also nur alle paar Wochen je Strecke). Täglich für das ganze Netz bräuchte es rund 11.000 Abrufe/Monat (Production, 150 $).
 
+### Last Minute und Ferienstrom (30.12.2026)
+
+- **Kurz vor Abflug (≤ 14 Tage)** gibt es keine Prognose: Es sind erst wenige Abflugtage vorbei (alle im Dezember), ein Rückblick-Test ist so noch nicht möglich. Stattdessen zeigt der Rat, was bisher passierte: wie oft es in den letzten 14 Tagen noch mindestens 3 % günstiger wurde und wie sich der Preis von 14 auf 3 Tage vorher im Mittel geändert hat. Steigt er im Mittel, heißt es „jetzt buchen“.
+- **Ferienstrom:** Hinflug zum Ferienbeginn und Rückflug zum Ferienende (Schulferien SH) sind „mit dem Strom“ und meist teuer; die Gegenrichtung ist meist deutlich günstiger, oft bis kurz vor Abflug (Beispiel: Hamburg → Gran Canaria an Neujahr für 43 €). Der Tag zeigt das als Hinweis; der Last-Minute-Reiter vergleicht je Ferien die aktuellen Mittelpreise mit und gegen den Strom.
+- Der „Abwarten“-Rat wurde getrennt nach Ferienstrom geprüft und hilft in allen drei Gruppen (gegen den Strom −7,7 %, ohne Ferien −3,6 %, mit dem Strom −7,9 % gegenüber sofortiger Buchung).
+- Mit installiertem Sammler holt ein Knopf im Last-Minute-Reiter die Google-Preise aller 12 Last-Minute-Strecken für die nächsten 3 Wochen.
+
