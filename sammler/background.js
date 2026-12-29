@@ -92,11 +92,17 @@ const jobTabs=async()=>(await chrome.storage.session.get({jt:[]})).jt;
 const setJob=async(id,on)=>{const jt=(await jobTabs()).filter(x=>x!==id);if(on)jt.push(id);await chrome.storage.session.set({jt})};
 const progress=(tab,m)=>tab!=null&&chrome.tabs.sendMessage(tab,{type:'progress',...m}).catch(()=>{});
 
-// Tab im Fenster der Radar-Seite öffnen (gleich daneben); hängt Chrome, nach 15 s abbrechen statt ewig warten
-function openTab(url,src){
-  const make=active=>chrome.tabs.create({url,active,...(src?.windowId!=null?{windowId:src.windowId,index:(src.index??0)+1}:{})});
-  const t=make(true).catch(e=>{log(`Tab sichtbar öffnen ging nicht (${e?.message||e}) – versuche im Hintergrund`);return make(false)});
-  return Promise.race([t,sleep(15000).then(()=>{throw new Error('Chrome hat den Google-Tab nicht geöffnet')})]);
+// Chrome lehnt Tab-Änderungen kurz ab, solange jemand einen Tab anfasst oder zieht („Tabs cannot be edited right now“) → kurz warten, nochmal
+const busy=e=>/cannot be edited|dragging/i.test(String(e?.message||e));
+async function tabCall(fn,tries=12){for(let k=0;;k++){try{return await fn()}catch(e){if(!busy(e)||k>=tries)throw e;await sleep(500)}}}
+// Tab im Fenster der Radar-Seite öffnen (gleich daneben); sonst im Hintergrund, sonst irgendwo. Hängt Chrome: nach 15 s abbrechen
+async function openTab(url,src){
+  const at=src?.windowId!=null?{windowId:src.windowId,index:(src.index??0)+1}:{};
+  let last;
+  for(const o of [{url,active:true,...at},{url,active:false,...at},{url,active:true}]){
+    try{return await tabCall(()=>Promise.race([chrome.tabs.create(o),sleep(15000).then(()=>{throw new Error('Chrome hat den Google-Tab nicht geöffnet')})]))}
+    catch(e){last=e;log(`Tab öffnen ging nicht (${e?.message||e})`)}}
+  throw new Error(busy(last)?'Chrome lässt gerade keinen neuen Tab zu – bitte gleich noch einmal tippen':String(last?.message||last));
 }
 async function runJobs(jobs,src){
   const radarTab=src?.tabId;
@@ -112,8 +118,8 @@ async function runJobs(jobs,src){
       let first=null;const ok=await new Promise(res=>{const to=setTimeout(()=>res(false),40000);waiter[tab.id]=v=>{if(first)return;first=1;clearTimeout(to);res(v)}});
       if(ok)await sleep(10000);                       // Folgemonate (Weiterblättern) abwarten
       delete waiter[tab.id];await setJob(tab.id,false);
-      try{await chrome.tabs.remove(tab.id)}catch(e){}
-      if(radarTab!=null)chrome.tabs.update(radarTab,{active:true}).catch(()=>{});
+      try{await tabCall(()=>chrome.tabs.remove(tab.id))}catch(e){}
+      if(radarTab!=null)tabCall(()=>chrome.tabs.update(radarTab,{active:true})).catch(()=>{});
       got+=tabDays[tab.id]||0;delete tabDays[tab.id];
       progress(radarTab,{i:i+1,n:jobs.length,label:j.label||'',days:got});
       await sleep(1500);
