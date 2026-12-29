@@ -864,8 +864,8 @@ function gsIndex(){
   // Gruppen = Stadt + Land (London ≠ London/Kanada); „(alle)“ nur bei mehreren Flughäfen
   const gm={};for(const a of set){const c=city(a),cc=APS?.[a]?.cc||D.airports[a]?.cc||'';(gm[c+'|'+cc]??={c,cc,aps:[]}).aps.push(a)}
   const groups=Object.values(gm),cnt={};for(const g of groups){g.aps.sort();cnt[g.c]=(cnt[g.c]||0)+1}
-  const grpOf={};for(const g of groups){const top=groups.filter(x=>x.c===g.c).sort((x,y)=>y.aps.length-x.aps.length)[0]===g;
-    g.label=cnt[g.c]>1&&!top?`${g.c}, ${CNAME(g.cc)} (alle)`:`${g.c} (alle)`;for(const a of g.aps)grpOf[a]=g}
+  const top={},grpOf={};for(const g of groups)if(!top[g.c]||g.aps.length>top[g.c].aps.length)top[g.c]=g;
+  for(const g of groups){g.amb=cnt[g.c]>1&&top[g.c]!==g;g.label=g.amb?`${g.c}, ${CNAME(g.cc)} (alle)`:`${g.c} (alle)`;for(const a of g.aps)grpOf[a]=g}
   return gsIdx={L:LEGS,A:APS,set,known,groups,grpOf};
 }
 const apLabel=os=>!os?.length?'':os[0]==='*'?'Überall':os.length>1?(gsIndex().grpOf[os[0]]?.label||`${city(os[0])} (alle)`):`${city(os[0])} (${os[0]})`;
@@ -878,12 +878,13 @@ function parseAps(t){t=(t||'').trim();if(!t)return [];
   return G.length?[...G[0].aps]:[]}
 // Vorschläge beim Tippen (statt 5.000 Einträgen auf einmal)
 function apOpts(q){const I=gsIndex(),t=(q||'').trim().toLowerCase().replace(/\s*\(alle\)$/,''),out=[],add=v=>{if(out.length<40&&!out.includes(v))out.push(v)};
-  if(!t){add('Überall');for(const a of [...I.known].sort((x,y)=>city(x).localeCompare(city(y),'de')))add(`${city(a)} (${a})`);return out}
+  const opt=a=>{const g=I.grpOf[a];return g?.amb?`${city(a)}, ${CNAME(g.cc)} (${a})`:`${city(a)} (${a})`};   // gleichnamige Städte mit Land
+  if(!t){add('Überall');for(const a of [...I.known].sort((x,y)=>city(x).localeCompare(city(y),'de')))add(opt(a));return out}
   if('überall'.startsWith(t))add('Überall');
-  if(/^[a-z]{3}$/.test(t)&&I.set.has(t.toUpperCase())){const c=t.toUpperCase();add(`${city(c)} (${c})`)}
-  const G=I.groups.filter(g=>g.c.toLowerCase().startsWith(t)).sort((x,y)=>(y.aps.length-x.aps.length)||x.c.localeCompare(y.c,'de'));
-  for(const g of G){if(g.aps.length>1)add(g.label);for(const a of g.aps)add(`${city(a)} (${a})`)}
-  if(out.length<40&&t.length>=3)for(const a of I.set){const n=APS?.[a]?.n;if(n&&n.toLowerCase().includes(t))add(`${city(a)} (${a})`)}
+  if(/^[a-z]{3}$/.test(t)&&I.set.has(t.toUpperCase()))add(opt(t.toUpperCase()));
+  const G=I.groups.filter(g=>g.c.toLowerCase().startsWith(t)).sort((x,y)=>(x.amb-y.amb)||(y.aps.length-x.aps.length)||x.c.localeCompare(y.c,'de'));
+  for(const g of G){if(g.aps.length>1)add(g.label);for(const a of g.aps)add(opt(a))}
+  if(out.length<40&&t.length>=3)for(const a of I.set){const n=APS?.[a]?.n;if(n&&n.toLowerCase().includes(t))add(opt(a))}
   return out}
 const fillAps=v=>{$('#gsAps').innerHTML=apOpts(v).map(x=>`<option value="${esc(x)}">`).join('')};
 // Tageswert einer Strecke: Live-Fund > Direktdaten > Netzdaten
@@ -970,19 +971,24 @@ function expHint(os,ds,day){if(!EXP?.o)return '';const m=day.slice(0,7),mm=+m.sl
   return H.length?`<div style="margin-top:6px"><b>Im ${MNL[mm-1]}:</b> ${H.join(' · ')}. Tagespreise: Datum wählen und live bei Google prüfen.</div>`:''}
 // „Überall“: günstigste Ziele je Monat ab dem gewählten Abflughafen (wie Google Flights „Entdecken“)
 let gsXM=null,gsXN=40;
-function gsExplore(){const R=$('#gsRes'),os=GS.os,ms=(EXP?.months||[]).filter(m=>m>=D.today.slice(0,7));
-  const srcs=os.filter(o=>EXP?.o?.[o]);
+function gsExplore(){const R=$('#gsRes'),os=GS.os,mine=o=>[D.direct,LEGS||{}].some(x=>Object.keys(x).some(r=>r.startsWith(o+'-')));
+  const ms=EXP?.months?.length?EXP.months.filter(m=>m>=D.today.slice(0,7)):[0,1,2,3,4,5].map(i=>{const t=pd(D.today);return iso(new Date(t.getFullYear(),t.getMonth()+i,1)).slice(0,7)});
+  const srcs=os.filter(o=>EXP?.o?.[o]||mine(o));
   if(!srcs.length){R.innerHTML=`<div class="card"><div class="empty">Für „Überall“ kennt der Radar Preise ab ${(EXP?.from||[]).map(c=>esc(city(c))).join(', ')||'– (wird gerade aufgebaut)'}. Wähle einen dieser Abflughäfen.</div></div>`;return}
   const m=gsXM&&ms.includes(gsXM)?gsXM:(ms.find(x=>x>=GS.a.slice(0,7))||ms[0]),mm=+m.slice(5),best={};
-  for(const o of srcs)for(const [d,M] of Object.entries(EXP.o[o])){const x=M[m];if(!x||os.includes(d))continue;
+  const put=r=>{const key=city(r.d)+'|'+(APS?.[r.d]?.cc||D.airports[r.d]?.cc||'');if(!best[key]||r.p<best[key].p)best[key]=r};
+  // Radar-eigene Tagespreise (genau, nonstop) zuerst
+  for(const o of srcs)for(const src of [D.direct,LEGS||{}])for(const [rt,days] of Object.entries(src)){const [a,d]=rt.split('-');if(a!==o||os.includes(d))continue;
+    let b=null;for(const [day,v] of Object.entries(days))if(day.startsWith(m)&&day>D.today&&v?.[0]&&(!b||v[0]<b.p))b={o,d,p:v[0],k:+day.slice(8),st:0,al:(v[2]||[])[0]?.[1]||'',src:'Radar'};
+    if(b)put(b)}
+  for(const o of srcs)for(const [d,M] of Object.entries(EXP?.o?.[o]||{})){const x=M[m];if(!x||os.includes(d))continue;
     const c=[];if(GS.all&&x.a)c.push({p:x.a[0],k:x.a[1],st:x.a[2],al:x.a[3],src:'Aviasales'});
     if(x.n)c.push({p:x.n[0],k:x.n[1],st:0,al:x.n[2],src:'Aviasales'});if(x.r)c.push({p:x.r[0],k:x.r[1],st:0,al:'FR',src:'Ryanair'});
-    if(!c.length)continue;c.sort((p,q)=>p.p-q.p);const r={o,d,...c[0]},key=city(d)+'|'+(APS?.[d]?.cc||'');
-    if(!best[key]||r.p<best[key].p)best[key]=r}
+    if(!c.length)continue;c.sort((p,q)=>p.p-q.p);put({o,d,...c[0]})}
   const L=Object.values(best).sort((p,q)=>p.p-q.p),show=L.slice(0,gsXN);
   const day=r=>`${m}-${String(r.k).padStart(2,'0')}`;
   R.innerHTML=`<div class="card"><h3 style="margin-top:0">Wohin günstig ab ${esc(apLabel(os))}?</h3>
-    <p class="hint">Günstigster einfacher Flug pro Person je Ziel${GS.all?' (auch mit Umstieg)':' (nur Nonstop)'}. Quellen: Aviasales (Preise aus Suchen der letzten 48 Std.) und Ryanair. Antippen → Tagespreise ansehen.${EXP.age!=null?` Stand: im Mittel ${ageT(EXP.age)}`:''}</p>
+    <p class="hint">Günstigster einfacher Flug pro Person je Ziel${GS.all?' (auch mit Umstieg)':' (nur Nonstop)'}. Quellen: Radar-Tagespreise, Aviasales (Preise aus Suchen der letzten 48 Std.) und Ryanair. Antippen → Tagespreise ansehen.${EXP?.age!=null?` Stand: im Mittel ${ageT(EXP.age)}`:''}</p>
     <div class="gsmon">${ms.map(x=>`<button type="button" data-gxm="${x}" class="${x===m?'on':''}">${MNL[+x.slice(5)-1].slice(0,3)} ${x.slice(2,4)}</button>`).join('')}</div>
     ${L.length?`<div class="gsl"><h3>${MNL[mm-1]} · ${L.length} Ziele</h3>${show.map(r=>`<div class="gsr" data-gx="${esc(r.o)}|${esc(r.d)}|${day(r)}">
       <span class="gsa" style="background:${alCol(r.d)}">${esc(r.d)}</span>

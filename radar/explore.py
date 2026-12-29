@@ -2,7 +2,7 @@
 dazu Tagespreise inkl. Umstieg für die Gran-Canaria-Strecken („Alle Flüge“ in der Flugsuche, auch ohne Erweiterung).
 - Aviasales Data API (offiziell, Schlüssel TRAVELPAYOUTS_TOKEN):
   · je Abflughafen + Monat eine Abfrage für alle Ziele (einmal mit Umstieg, einmal nur nonstop)
-  · je Gran-Canaria-Strecke + Monat die Tagesbestpreise inkl. Umstieg (grouped_prices)
+  · je Gran-Canaria-Strecke + Monat die Tagesbestpreise inkl. Umstieg (prices_for_dates, ein Ticket je Tag)
 - Ryanair: öffentliche Preisliste (farfnd oneWayFares) – alle Ryanair-Ziele je Abflughafen + Monat.
   Normale Anfrage ohne Browser-Tarnung; lehnt Ryanair ab, wird ausgesetzt (nicht umgangen).
 Eigener, gedeckelter Topf: läuft nach den Gran-Canaria-Abfragen und nimmt ihnen nichts weg.
@@ -67,19 +67,21 @@ def tp_all(o, ym, direct, token):
 
 
 def tp_days(o, d, ym, token):
-    """Tagesbestpreise inkl. Umstieg einer Strecke → {tag: [preis, ab, airline, flugnr, umstiege, dauer]}."""
-    j = _get(f"{TP}/aviasales/v3/grouped_prices", {"origin": o, "destination": d, "departure_at": ym, "group_by": "departure_at",
-             "direct": "false", "currency": "eur"}, token)
+    """Tagesbestpreise inkl. Umstieg einer Strecke → {tag: [preis, ab, airline, flugnr, umstiege, dauer]}.
+    prices_for_dates mit one_way=true liefert je Abflugtag das günstigste Ticket (grouped_prices war zu lückenhaft)."""
+    j = _get(f"{TP}/aviasales/v3/prices_for_dates", {"origin": o, "destination": d, "departure_at": ym, "one_way": "true",
+             "direct": "false", "unique": "false", "sorting": "price", "limit": 1000, "currency": "eur"}, token)
     if not j.get("success", True):
         raise RuntimeError(str(j.get("error") or j)[:200])
     out = {}
-    data = j.get("data") or {}
-    for day, t in (data.items() if isinstance(data, dict) else []):
-        if not isinstance(t, dict) or not t.get("price") or (t.get("origin_airport") or o) != o or (t.get("destination_airport") or d) != d:
-            continue
+    for t in j.get("data") or []:
         dep = t.get("departure_at") or ""
-        out[day[:10]] = [round(float(t["price"])), _hm(dep), t.get("airline") or "", f"{t.get('airline') or ''}{t.get('flight_number') or ''}",
-                         int(t.get("transfers") or 0), int(t.get("duration_to") or t.get("duration") or 0)]
+        if not t.get("price") or not dep.startswith(ym) or (t.get("origin_airport") or o) != o or (t.get("destination_airport") or d) != d:
+            continue
+        x = [round(float(t["price"])), _hm(dep), t.get("airline") or "", f"{t.get('airline') or ''}{t.get('flight_number') or ''}",
+             int(t.get("transfers") or 0), int(t.get("duration_to") or t.get("duration") or 0)]
+        if dep[:10] not in out or x[0] < out[dep[:10]][0]:
+            out[dep[:10]] = x
     return out
 
 
@@ -118,6 +120,8 @@ def run(store, today, stats):
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     ts = now.strftime("%Y-%m-%dT%H:%MZ")
     S, s = load(store), {"tp": 0, "tp_ok": 0, "any": 0, "ry": 0, "ry_ok": 0, "dests": 0, "err": ""}
+    if S.get("any_v") != 2:                     # Abfrageart der Umsteigepreise geändert → neu holen
+        S["any"], S["any_v"] = {}, 2
     start = today + timedelta(days=5)          # Restmonat mit weniger als 5 Tagen überspringen
     months = _months(start, C.EXPLORE_MONTHS)
     for part in ("tp", "any", "ry"):           # vergangene Monate vergessen
