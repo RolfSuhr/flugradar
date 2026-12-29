@@ -62,5 +62,5 @@ Reiter „Flugsuche“: Von/Nach (Stadt oder Flughafen, z. B. „London (alle)�
 
 Mit dem Browser-Sammler kommt „Live bei Google prüfen“ dazu: Die Erweiterung öffnet die Strecke kurz in Google Flights, die Preise erscheinen sofort in der Flugsuche und landen über `inbox.yml` auch im Radar – für jede Strecke, nicht nur die bekannten. Im Reiter „Zwischenstopps“ holt „Top 6 mit Google aktualisieren“ die Teilstrecken der sechs günstigsten Varianten.
 
-Mehr Strecken automatisch tagesaktuell: Der SerpApi-Planer richtet sich nach dem Tarif. Ab 1.000 Abrufen/Monat (Starter) nimmt er die Zwischenstopp-Strecken dazu, mit 5.000 (Developer) reicht es für fast alle Strecken täglich.
+Mehr Strecken automatisch tagesaktuell: Der SerpApi-Planer richtet sich nach dem Tarif. Ab 1.000 Abrufen/Monat (Starter, 25 $) nimmt er die Zwischenstopp-Strecken dazu (rund 360 Strecken, also nur alle paar Wochen je Strecke). Täglich für das ganze Netz bräuchte es rund 11.000 Abrufe/Monat (Production, 150 $).
 
