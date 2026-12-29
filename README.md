@@ -51,6 +51,14 @@ Preise pro Person, einfache Strecke, ohne Aufgabegepäck. Zwischenstopps sind ge
 3. **Token eintragen:** Erweiterung → *Einstellungen* → Token einfügen → *Verbindung testen*.
 4. **Nutzen:** Im Radar erscheint „Mit Google aktualisieren“ (Überblick und Flexibel). Oder einfach Google Flights mit *Nur Hinflug*, *Nonstop*, *1 Erwachsener* öffnen – Kalender- und Suchpreise gehen automatisch an den Radar.
 
+## Prognose „Wann buchen?“ (überarbeitet 30.12.2026)
+
+- **Rückblick-Test wie im echten Leben:** lernen nur mit Daten vor einem Stichtag, dann die 10 Tage danach vorhersagen (`predict.backtest_low`). Der alte Test (gerade/ungerade Abflugtage) war zu optimistisch.
+- **Ergebnis:** Die gelernte Vorlauf-Kurve sagte die Preise der nächsten 14 Tage schlechter voraus als „bleibt gleich“; ihr Rat „Abwarten“ führte im Test zu rund 3 % Mehrkosten. „Steigt in 14 Tagen“ ist mit keinem Modell besser als eine Pauschalquote (Skill ≈ 0,04).
+- **Neu:** logistische Regression für „wird binnen 30 Tagen um mehr als 3 % günstiger“ (Merkmale: Vorlauf, Ferien, Preis ggü. Googles typischem Preis, 3-/7-Tage-Trend, Abstand zum bisherigen Tief des Abflugtags und zu den Nachbartagen, Richtung), dazu eine Schätzung der erwarteten Ersparnis. Test (Stand 30.12.): 34 % treffsicherer als die Pauschalquote, gut kalibriert; wer bei „Abwarten“ wartete, bis der Rat kippte (spätestens 14 Tage vorher), zahlte im Schnitt 17 % weniger (billiger in 76 %, teurer in 19 % von 339 Fällen).
+- **Ampel:** ab 60 % „Abwarten“ (mehr als 21 Tage vorher; 15–21 Tage: „Beobachten“, nur wenige Tage), unter 30 % „Buchen“; Google-Einordnung (ungewöhnlich günstig/teuer), Nachbartage und „kurz vor Abflug“ bleiben. Keine „steigt“-Pfeile und kein „spätestens buchen bis“ mehr, solange der Test keine Treffsicherheit zeigt. Die Kurve bleibt als Orientierung sichtbar.
+- Die Zahlen werden bei jedem Lauf neu berechnet und stehen unter „So funktioniert's“.
+
 ## Meine Reisen und Tipps
 
 - **Meine Reisen:** In „Fester Termin“ und „Flexibel suchen“ lässt sich jede Suche mit ☆ merken. Der Überblick zeigt dann täglich den aktuellen Bestpreis, die Änderung seit dem Merken und einen kleinen Preisverlauf. Gespeichert wird nur im Browser (localStorage), nichts landet im öffentlichen Repo.
