@@ -104,15 +104,18 @@ function analyse(cap){
       const days=calDays(inner);
       if(days.length&&info.o?.length===1&&info.d?.length===1)
         res.cal.push({o:info.o[0],d:info.d[0],stops:info.stops,trip:info.trip,pax:info.pax,cur:tokCur(days[0][2])||urlCur,days:days.map(x=>[x[0],x[1]])});
-    }else{
-      const f=flights(inner);if(!f.length)continue;
-      const by={};for(const x of f)(by[x[9]]??=[]).push(x);
-      const ins=info.o?.length===1&&info.d?.length===1?insight(inner):null;
-      for(const [day,xs] of Object.entries(by))
-        res.fl.push({day,trip:info.trip,pax:info.pax,cur:tokCur(xs[0][10])||urlCur,f:xs.map(x=>x.slice(0,9)),
-          ins:ins&&Object.keys(by).length===1?{o:info.o[0],d:info.d[0],...ins}:null});
+    }else{                         // Suchergebnisse kommen in mehreren Blöcken → je Tag zusammenführen
+      const one=info.o?.length===1&&info.d?.length===1,ins=one?insight(inner):null;
+      for(const x of flights(inner)){
+        let e=res.fl.find(y=>y.day===x[9]);
+        if(!e)res.fl.push(e={day:x[9],trip:info.trip,pax:info.pax,cur:tokCur(x[10])||urlCur,f:[],ins:null,_k:new Set()});
+        const k=x[4]+x[5];if(!e._k.has(k)){e._k.add(k);e.f.push(x.slice(0,9))}
+        if(ins&&!e.ins)e.ins={o:info.o[0],d:info.d[0],...ins};
+      }
     }
   }
+  for(const e of res.fl)delete e._k;
+  if(new Set(res.fl.map(e=>e.day)).size>1)for(const e of res.fl)e.ins=null;   // Einschätzung nur bei genau einem Tag eindeutig
   return res;
 }
 

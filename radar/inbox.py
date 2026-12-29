@@ -12,6 +12,11 @@ AL, FN = re.compile(r"^[A-Z0-9]{2}$"), re.compile(r"^[A-Z0-9]{2}\d{1,5}[A-Z]?$")
 KEEP_DEBUG = 10
 
 
+def _route_ok(o, d, pairs):
+    """Bekannte Strecke – oder jede andere, die du selbst in Google Flights angesehen hast (Flugsuche)."""
+    return (o, d) in pairs or (isinstance(o, str) and isinstance(d, str) and AP.match(o) and AP.match(d) and o != d)
+
+
 def _num(x, lo, hi):
     return isinstance(x, (int, float)) and not isinstance(x, bool) and lo <= x <= hi
 
@@ -103,7 +108,7 @@ def run(store, inbox, st, pairs, rows, today, stats):
             _debug(store, f.name.split(".")[0], j["dbg"])
         # Kalender: Tagesbestpreis (nur Nonstop-Suchen)
         for c in j.get("cal") or []:
-            if not (isinstance(c, dict) and _ok_ctx(c) and c.get("stops") == 1 and (c.get("o"), c.get("d")) in pairs):
+            if not (isinstance(c, dict) and _ok_ctx(c) and c.get("stops") == 1 and _route_ok(c.get("o"), c.get("d"), pairs)):
                 s["bad"] += 1
                 continue
             o, d = c["o"], c["d"]
@@ -135,7 +140,7 @@ def run(store, inbox, st, pairs, rows, today, stats):
             day, by = x["day"], {}
             for g in x.get("f") or []:
                 r = _flight(g)
-                if r and (r[0], r[1]) in pairs:
+                if r and _route_ok(r[0], r[1], pairs):
                     by.setdefault((r[0], r[1]), {})[(r[2][2], r[2][3])] = r[2]
             for (o, d), m in by.items():
                 fl = sorted(m.values(), key=lambda y: y[0])[:8]
@@ -149,7 +154,7 @@ def run(store, inbox, st, pairs, rows, today, stats):
                     st.add_ladder(f"{o}-{d}", [{"p": y[0], "al": y[1]} for y in fl])
                 s["fl"] += 1
             ins, io, idd = _insight(x.get("ins")), (x.get("ins") or {}).get("o"), (x.get("ins") or {}).get("d")
-            if ins and (io, idd) in pairs:
+            if ins and _route_ok(io, idd, pairs):
                 st.put_insight(ts, io, idd, day, ins)
                 if (io, idd) in direct:
                     for t, v in ins["hist"]:

@@ -3,7 +3,7 @@ importScripts('parse.js');
 
 const EMPTY={cal:[],fl:[],dbg:[]};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let lock=Promise.resolve(), running=false, timer=null;
+let lock=Promise.resolve(), running=false, timer=null, creating=null, jobRes=null;
 const waiter={}, tabDays={};
 const locked=fn=>(lock=lock.then(fn,fn));           // Ablage nacheinander ändern (keine verlorenen Funde)
 const cfg=()=>chrome.storage.local.get({token:'',repo:'RolfSuhr/flugradar',debug:false});
@@ -31,6 +31,7 @@ async function onCap(c,tabId){
     if((!n&&!bad.length||debug)&&P.dbg.length<3)P.dbg.push({m:c.m,url:c.url,href:c.href,body:(c.body||'').slice(0,20000),text:(c.text||'').slice(0,25000)});
     await chrome.storage.local.set({pend:P})});
   await log(n?desc(r):bad.length?`${c.m}: übersprungen (${[...new Set(bad)].join(', ')})`:`${c.m}: nichts erkannt (Rohdaten zur Prüfung mitgeschickt)`);
+  if(tabId!=null&&jobRes&&(await jobTabs()).includes(tabId)){jobRes.cal.push(...r.cal);jobRes.fl.push(...r.fl)}   // Ergebnis geht auch direkt an die Radar-Seite
   if(tabId!=null){tabDays[tabId]=(tabDays[tabId]||0)+r.cal.reduce((s,x)=>s+x.days.length,0);if(r.cal.length&&waiter[tabId])waiter[tabId](true)}
   if(!running)schedule();
 }
@@ -85,29 +86,31 @@ const progress=(tab,m)=>tab!=null&&chrome.tabs.sendMessage(tab,{type:'progress',
 
 async function runJobs(jobs,radarTab){
   if(running)return progress(radarTab,{done:true,ok:false,err:'Es läuft schon eine Aktualisierung'});
-  running=true;let got=0;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000);   // Hintergrund wach halten
+  running=true;jobRes={cal:[],fl:[]};let got=0;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000);   // Hintergrund wach halten
   try{
     jobs=jobs.filter(j=>typeof j?.url==='string'&&/^https:\/\/www\.google\.com\/travel\/flights\?tfs=[\w-]+&/.test(j.url));
     for(const [i,j] of jobs.entries()){
       progress(radarTab,{i,n:jobs.length,label:j.label||''});
-      const tab=await chrome.tabs.create({url:j.url,active:false});
-      await setJob(tab.id,true);tabDays[tab.id]=0;
-      const ok=await new Promise(res=>{const to=setTimeout(()=>res(false),40000);waiter[tab.id]=v=>{clearTimeout(to);res(v)}});
+      // sichtbar öffnen: im Hintergrund zeichnet Chrome die Seite nicht fertig (Kalender bliebe zu)
+      creating=chrome.tabs.create({url:j.url,active:true}).then(async t=>{await setJob(t.id,true);tabDays[t.id]=0;return t});
+      const tab=await creating;creating=null;
+      let first=null;const ok=await new Promise(res=>{const to=setTimeout(()=>res(false),40000);waiter[tab.id]=v=>{if(first)return;first=1;clearTimeout(to);res(v)}});
       if(ok)await sleep(10000);                       // Folgemonate (Weiterblättern) abwarten
       delete waiter[tab.id];await setJob(tab.id,false);
       try{await chrome.tabs.remove(tab.id)}catch(e){}
+      if(radarTab!=null)chrome.tabs.update(radarTab,{active:true}).catch(()=>{});
       got+=tabDays[tab.id]||0;delete tabDays[tab.id];
       progress(radarTab,{i:i+1,n:jobs.length,label:j.label||'',days:got});
       await sleep(1500);
     }
   }finally{clearInterval(ka);running=false}
-  const f=await flush();
-  progress(radarTab,{done:true,days:got,ok:f.ok,err:f.err});
+  const f=await flush(),res={cal:jobRes.cal.slice(0,30),fl:jobRes.fl.slice(0,40)};jobRes=null;
+  progress(radarTab,{done:true,days:got,ok:f.ok,err:f.err,res});
 }
 
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
   const tab=s.tab?.id;
-  if(m.type==='hello'){jobTabs().then(jt=>reply({auto:jt.includes(tab)}));return true}
+  if(m.type==='hello'){(async()=>{if(creating)await creating.catch(()=>{});reply({auto:(await jobTabs()).includes(tab)})})();return true}
   if(m.type==='cap'){onCap(m,tab).then(()=>reply({ok:1}));return true}
   if(m.type==='auto'){if(!m.ok&&waiter[tab])waiter[tab](false);if(!m.ok)log(`Kalender nicht geöffnet: ${m.why||'?'}`);return}
   if(m.type==='jobs'){runJobs(m.jobs||[],tab);reply({ok:1});return}

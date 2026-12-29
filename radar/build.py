@@ -119,7 +119,7 @@ def main():
             D[r][day] = [p, age, fl[:6], adv, gi, src]
 
     # Zwischenstopp-Strecken (nur das Nötigste)
-    legs = {r: {day: [v[0], v[1], [x[:5] for x in v[2][:2]], v[3]] for day, v in days.items()}
+    legs = {r: {day: [v[0], v[1], [x[:6] for x in v[2][:4]], v[3]] for day, v in days.items()}   # bis 4 Flüge mit Dauer (Flugsuche)
             for r, days in cur.items() if r not in direct}
 
     # Preisverlauf je Abflugmonat (wird bei Bedarf nachgeladen)

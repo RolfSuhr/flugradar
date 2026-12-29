@@ -56,3 +56,11 @@ Preise pro Person, einfache Strecke, ohne Aufgabegepäck. Zwischenstopps sind ge
 - **Meine Reisen:** In „Fester Termin“ und „Flexibel suchen“ lässt sich jede Suche mit ☆ merken. Der Überblick zeigt dann täglich den aktuellen Bestpreis, die Änderung seit dem Merken und einen kleinen Preisverlauf. Gespeichert wird nur im Browser (localStorage), nichts landet im öffentlichen Repo.
 - **Drei Tipps in „Flexibel suchen“:** am günstigsten, nur Direktflüge (falls der günstigste Weg einen Stopp hat) und „mehr Urlaub fürs Geld“ (mehr Nächte für höchstens ~15 % Aufpreis).
 
+## Flugsuche (aufgebaut wie Google Flights)
+
+Reiter „Flugsuche“: Von/Nach (Stadt oder Flughafen, z. B. „London (alle)“), Hin- und Rückflug oder nur Hinflug, Personen. Datumsauswahl mit Tagespreisen, Tabs „Beste Flüge“ / „Am günstigsten“, Datumsraster (±3 Tage), Preisgrafik (4 Monate), Einschätzung „niedrig/normal/hoch“ für die Strecke und „Preise beobachten“ (→ Meine Reisen). Daten: alles, was der Radar kennt (Direktflüge + Zwischenstopp-Netz, bis 4 Flüge je Tag).
+
+Mit dem Browser-Sammler kommt „Live bei Google prüfen“ dazu: Die Erweiterung öffnet die Strecke kurz in Google Flights, die Preise erscheinen sofort in der Flugsuche und landen über `inbox.yml` auch im Radar – für jede Strecke, nicht nur die bekannten. Im Reiter „Zwischenstopps“ holt „Top 6 mit Google aktualisieren“ die Teilstrecken der sechs günstigsten Varianten.
+
+Mehr Strecken automatisch tagesaktuell: Der SerpApi-Planer richtet sich nach dem Tarif. Ab 1.000 Abrufen/Monat (Starter) nimmt er die Zwischenstopp-Strecken dazu, mit 5.000 (Developer) reicht es für fast alle Strecken täglich.
+
