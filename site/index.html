@@ -968,7 +968,7 @@ function expHint(os,ds,day){if(!EXP?.o)return '';const m=day.slice(0,7),mm=+m.sl
     if(x.a&&GS.all&&x.a[2])H.push(`mit Umstieg ab ${fP(x.a[0])} ${at(x.a[1])} (${esc(al(x.a[3]))}, Aviasales)`);
     if(x.n)H.push(`nonstop ab ${fP(x.n[0])} ${at(x.n[1])} (${esc(al(x.n[2]))}, Aviasales)`);
     if(x.r)H.push(`Ryanair ab ${fP(x.r[0])} ${at(x.r[1])}`)}
-  return H.length?`<div style="margin-top:6px"><b>Im ${MNL[mm-1]}:</b> ${H.join(' · ')}. Tagespreise: Datum wählen und live bei Google prüfen.</div>`:''}
+  return H.length?`<div style="margin-top:6px"><b>Im ${MNL[mm-1]}:</b> ${H.join(' · ')} – Tagespreise siehst du mit „Live bei Google prüfen“.</div>`:''}
 // „Überall“: günstigste Ziele je Monat ab dem gewählten Abflughafen (wie Google Flights „Entdecken“)
 let gsXM=null,gsXN=40;
 function gsExplore(){const R=$('#gsRes'),os=GS.os,mine=o=>[D.direct,LEGS||{}].some(x=>Object.keys(x).some(r=>r.startsWith(o+'-')));
@@ -1026,7 +1026,7 @@ function gsResults(){
   const upd=SAM()&&SAMLATEST&&!vge(SAMV(),SAMLATEST)?`<div class="gsins"><span>🧩</span><span><b>Neue Version des Browser-Sammlers (${esc(SAMLATEST)})</b> – lädt jetzt auch alle Verbindungen mit Umstieg. <a href="flugradar-sammler.zip">Herunterladen</a>, entpacken, die Dateien in den bisherigen Ordner kopieren und unter chrome://extensions bei der Erweiterung auf „Neu laden“ tippen. Danach diese Seite neu laden.</span></div>`:'';
   const anyLive=out.live||back?.live;
   const note=GS.all&&!anyLive?`<div class="gsnote">✈️ <b>Verbindungen mit Umstieg:</b> ${out.av||back?.av?'Die günstigste laut Aviasales steht oben, falls billiger als nonstop. ':''}${SAM()?(samAll()?'Tippe auf „Live bei Google prüfen (alle Flüge)“ – dann stehen hier alle Flüge wie bei Google.':'kommen mit der neuen Version des Browser-Sammlers (siehe oben).')
-    :`<a href="${gLink(os,ds,a,pax,false)}" target="_blank" rel="noopener">alle Flüge bei Google Flights ansehen ↗</a> – direkt hier geht das mit dem Browser-Sammler (Chrome am Computer).`} Der Radar selbst kennt nur Nonstop-Preise.</div>`:'';
+    :`<a href="${gLink(os,ds,a,pax,false)}" target="_blank" rel="noopener">alle Flüge bei Google Flights ansehen ↗</a> – direkt hier geht das mit dem Browser-Sammler (Chrome am Computer).`} Der Radar selbst sammelt Umsteigepreise nur für Hamburg/Lübeck ⇄ Gran Canaria.</div>`:'';
   // Datumsraster ±3 Tage (nur Hin + zurück)
   let grid='';
   if(rt){const A=[-3,-2,-1,0,1,2,3].map(k=>add(a,k)).filter(x=>x>D.today),B=[-3,-2,-1,0,1,2,3].map(k=>add(b,k));
