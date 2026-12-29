@@ -1,5 +1,8 @@
 // Sammelt erkannte Preise, schickt sie gebündelt an den Radar (GitHub workflow_dispatch → inbox.yml)
 importScripts('parse.js');
+// Unerwartete Fehler im Fenster der Erweiterung anzeigen (statt still zu hängen)
+self.addEventListener('unhandledrejection',e=>log(`Fehler: ${e.reason?.message||e.reason}`));
+self.addEventListener('error',e=>log(`Fehler: ${e.message}`));
 
 const EMPTY={cal:[],fl:[],dbg:[]};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -84,7 +87,14 @@ const jobTabs=async()=>(await chrome.storage.session.get({jt:[]})).jt;
 const setJob=async(id,on)=>{const jt=(await jobTabs()).filter(x=>x!==id);if(on)jt.push(id);await chrome.storage.session.set({jt})};
 const progress=(tab,m)=>tab!=null&&chrome.tabs.sendMessage(tab,{type:'progress',...m}).catch(()=>{});
 
-async function runJobs(jobs,radarTab){
+// Tab im Fenster der Radar-Seite öffnen (gleich daneben); hängt Chrome, nach 15 s abbrechen statt ewig warten
+function openTab(url,src){
+  const make=active=>chrome.tabs.create({url,active,...(src?.windowId!=null?{windowId:src.windowId,index:(src.index??0)+1}:{})});
+  const t=make(true).catch(e=>{log(`Tab sichtbar öffnen ging nicht (${e?.message||e}) – versuche im Hintergrund`);return make(false)});
+  return Promise.race([t,sleep(15000).then(()=>{throw new Error('Chrome hat den Google-Tab nicht geöffnet')})]);
+}
+async function runJobs(jobs,src){
+  const radarTab=src?.tabId;
   if(running)return progress(radarTab,{done:true,ok:false,err:'Es läuft schon eine Aktualisierung'});
   running=true;jobRes={cal:[],fl:[]};let got=0;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000);   // Hintergrund wach halten
   try{
@@ -92,8 +102,8 @@ async function runJobs(jobs,radarTab){
     for(const [i,j] of jobs.entries()){
       progress(radarTab,{i,n:jobs.length,label:j.label||''});
       // sichtbar öffnen: im Hintergrund zeichnet Chrome die Seite nicht fertig (Kalender bliebe zu)
-      creating=chrome.tabs.create({url:j.url,active:true}).then(async t=>{await setJob(t.id,true);tabDays[t.id]=0;return t});
-      const tab=await creating;creating=null;
+      creating=openTab(j.url,src).then(async t=>{await setJob(t.id,true);tabDays[t.id]=0;return t});
+      const tab=await creating.finally(()=>{creating=null});
       let first=null;const ok=await new Promise(res=>{const to=setTimeout(()=>res(false),40000);waiter[tab.id]=v=>{if(first)return;first=1;clearTimeout(to);res(v)}});
       if(ok)await sleep(10000);                       // Folgemonate (Weiterblättern) abwarten
       delete waiter[tab.id];await setJob(tab.id,false);
@@ -103,7 +113,9 @@ async function runJobs(jobs,radarTab){
       progress(radarTab,{i:i+1,n:jobs.length,label:j.label||'',days:got});
       await sleep(1500);
     }
-  }finally{clearInterval(ka);running=false}
+  }catch(e){const err=String(e?.message||e);await log(`✗ Aktualisierung abgebrochen: ${err}`);
+    clearInterval(ka);running=false;jobRes=null;return progress(radarTab,{done:true,ok:false,err})}
+  finally{clearInterval(ka);running=false}
   const f=await flush(),res={cal:jobRes.cal.slice(0,30),fl:jobRes.fl.slice(0,40)};jobRes=null;
   progress(radarTab,{done:true,days:got,ok:f.ok,err:f.err,res});
 }
@@ -113,7 +125,7 @@ chrome.runtime.onMessage.addListener((m,s,reply)=>{
   if(m.type==='hello'){(async()=>{if(creating)await creating.catch(()=>{});reply({auto:(await jobTabs()).includes(tab)})})();return true}
   if(m.type==='cap'){onCap(m,tab).then(()=>reply({ok:1}));return true}
   if(m.type==='auto'){if(!m.ok&&waiter[tab])waiter[tab](false);if(!m.ok)log(`Kalender nicht geöffnet: ${m.why||'?'}`);return}
-  if(m.type==='jobs'){runJobs(m.jobs||[],tab);reply({ok:1});return}
+  if(m.type==='jobs'){runJobs(m.jobs||[],{tabId:tab,windowId:s.tab?.windowId,index:s.tab?.index});reply({ok:1});return}
   if(m.type==='flush'){flush().then(reply);return true}
   if(m.type==='test'){dispatch({v:1,test:1,at:new Date().toISOString()}).then(()=>reply({ok:true}),e=>reply({ok:false,err:String(e.message||e)}));return true}
 });
