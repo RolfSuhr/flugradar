@@ -26,16 +26,21 @@ const desc=r=>[...r.cal.map(c=>`Kalender ${c.o}→${c.d} ${c.days.length} Tage`)
 
 async function onCap(c,tabId){
   const r=analyse(c),bad=[];
-  r.cal=r.cal.filter(x=>{const w=why(x,true);if(w)bad.push(w);return !w});
+  const calx=r.cal.filter(x=>!why(x,false)&&x.stops!==1);          // Kalender inkl. Umstieg: nur für die Anzeige
+  const it=why(r.ctx,false)?[]:r.it.filter(t=>!t.cur||t.cur==='EUR');
+  r.cal=r.cal.filter(x=>{if(calx.includes(x))return false;const w=why(x,true);if(w)bad.push(w);return !w});
   r.fl=r.fl.filter(x=>{const w=why(x,false);if(w)bad.push(w);return !w});
   const n=r.cal.reduce((s,x)=>s+x.days.length,0)+r.fl.length, {debug}=await cfg();
   await locked(async()=>{const {pend:P=structuredClone(EMPTY)}=await chrome.storage.local.get('pend');
     P.cal.push(...r.cal);P.fl.push(...r.fl);
-    if((!n&&!bad.length||debug)&&P.dbg.length<3)P.dbg.push({m:c.m,url:c.url,href:c.href,body:(c.body||'').slice(0,20000),text:(c.text||'').slice(0,25000)});
+    if((!n&&!bad.length&&!it.length&&!calx.length||debug)&&P.dbg.length<3)P.dbg.push({m:c.m,url:c.url,href:c.href,body:(c.body||'').slice(0,20000),text:(c.text||'').slice(0,25000)});
     await chrome.storage.local.set({pend:P})});
-  await log(n?desc(r):bad.length?`${c.m}: übersprungen (${[...new Set(bad)].join(', ')})`:`${c.m}: nichts erkannt (Rohdaten zur Prüfung mitgeschickt)`);
-  if(tabId!=null&&jobRes&&(await jobTabs()).includes(tabId)){jobRes.cal.push(...r.cal);jobRes.fl.push(...r.fl)}   // Ergebnis geht auch direkt an die Radar-Seite
-  if(tabId!=null){tabDays[tabId]=(tabDays[tabId]||0)+r.cal.reduce((s,x)=>s+x.days.length,0);if(r.cal.length&&waiter[tabId])waiter[tabId](true)}
+  await log(n?desc(r):it.length?`Flüge: ${it.length} Verbindungen (inkl. Umstieg, nur für die Radar-Seite)`:calx.length?`Kalender inkl. Umstieg: ${calx[0].days.length} Tage (nur für die Radar-Seite)`
+    :bad.length?`${c.m}: übersprungen (${[...new Set(bad)].join(', ')})`:`${c.m}: nichts erkannt (Rohdaten zur Prüfung mitgeschickt)`);
+  if(tabId!=null&&jobRes&&(await jobTabs()).includes(tabId)){   // Ergebnis geht auch direkt an die Radar-Seite
+    jobRes.cal.push(...r.cal);jobRes.fl.push(...r.fl);jobRes.calx.push(...calx);
+    for(const t of it){const k=t.fn.join('|')+t.dep+t.day;if(!jobRes.k.has(k)){jobRes.k.add(k);jobRes.it.push(t)}}}
+  if(tabId!=null){tabDays[tabId]=(tabDays[tabId]||0)+r.cal.reduce((s,x)=>s+x.days.length,0);if((r.cal.length||calx.length)&&waiter[tabId])waiter[tabId](true)}
   if(!running)schedule();
 }
 
@@ -96,7 +101,7 @@ function openTab(url,src){
 async function runJobs(jobs,src){
   const radarTab=src?.tabId;
   if(running)return progress(radarTab,{done:true,ok:false,err:'Es läuft schon eine Aktualisierung'});
-  running=true;jobRes={cal:[],fl:[]};let got=0;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000);   // Hintergrund wach halten
+  running=true;jobRes={cal:[],fl:[],calx:[],it:[],k:new Set()};let got=0;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000);   // Hintergrund wach halten
   try{
     jobs=jobs.filter(j=>typeof j?.url==='string'&&/^https:\/\/www\.google\.com\/travel\/flights\?tfs=[\w-]+&/.test(j.url));
     for(const [i,j] of jobs.entries()){
@@ -116,7 +121,7 @@ async function runJobs(jobs,src){
   }catch(e){const err=String(e?.message||e);await log(`✗ Aktualisierung abgebrochen: ${err}`);
     clearInterval(ka);running=false;jobRes=null;return progress(radarTab,{done:true,ok:false,err})}
   finally{clearInterval(ka);running=false}
-  const f=await flush(),res={cal:jobRes.cal.slice(0,30),fl:jobRes.fl.slice(0,40)};jobRes=null;
+  const f=await flush(),res={cal:jobRes.cal.slice(0,30),fl:jobRes.fl.slice(0,40),calx:jobRes.calx.slice(0,30),it:jobRes.it.slice(0,400)};jobRes=null;
   progress(radarTab,{done:true,days:got,ok:f.ok,err:f.err,res});
 }
 

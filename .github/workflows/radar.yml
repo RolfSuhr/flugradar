@@ -89,7 +89,7 @@ jobs:
 
       - name: Browser-Sammler packen (Download auf der Seite)
         continue-on-error: true
-        run: rm -rf /tmp/flugradar-sammler && cp -r sammler /tmp/flugradar-sammler && cd /tmp && zip -qr "$GITHUB_WORKSPACE/_site/flugradar-sammler.zip" flugradar-sammler
+        run: rm -rf /tmp/flugradar-sammler && cp -r sammler /tmp/flugradar-sammler && cd /tmp && zip -qr "$GITHUB_WORKSPACE/_site/flugradar-sammler.zip" flugradar-sammler && python3 -c "import json;json.dump({'v':json.load(open('$GITHUB_WORKSPACE/sammler/manifest.json'))['version']},open('$GITHUB_WORKSPACE/_site/sammler.json','w'))"
 
       - name: Backup packen (Code, Daten, fertige Webseite → backup/flugradar-backup.zip)
         continue-on-error: true

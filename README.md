@@ -62,5 +62,7 @@ Reiter „Flugsuche“: Von/Nach (Stadt oder Flughafen, z. B. „London (alle)�
 
 Mit dem Browser-Sammler kommt „Live bei Google prüfen“ dazu: Die Erweiterung öffnet die Strecke kurz in Google Flights, die Preise erscheinen sofort in der Flugsuche und landen über `inbox.yml` auch im Radar – für jede Strecke, nicht nur die bekannten. Im Reiter „Zwischenstopps“ holt „Top 6 mit Google aktualisieren“ die Teilstrecken der sechs günstigsten Varianten.
 
+**Alle Flüge (ab Sammler 1.0.3):** Filter „Alle Flüge / Nur Nonstop“. Mit „Alle Flüge“ öffnet „Live bei Google prüfen“ die Suche ohne Nonstop-Filter und gleich mit der ganzen Liste (`tfu`-Parameter) – die Flugsuche zeigt dann alle Verbindungen wie Google: Umstiege mit Wartezeit, Übernacht- und Flughafenwechsel-Hinweise, „Weitere N Verbindungen“. Diese Verbindungen und der Kalender inkl. Umstieg bleiben nur auf der Seite (gehen nicht in den Radar, der rechnet nur mit Nonstop-Preisen); Nonstop-Suchen liefern weiter an den Radar. Ältere Sammler-Versionen erkennt die Seite (`sammler.json` neben dem ZIP) und zeigt einen Update-Hinweis. Nach einem Update der Erweiterung die Radar-Seite einmal neu laden.
+
 Mehr Strecken automatisch tagesaktuell: Der SerpApi-Planer richtet sich nach dem Tarif. Ab 1.000 Abrufen/Monat (Starter, 25 $) nimmt er die Zwischenstopp-Strecken dazu (rund 360 Strecken, also nur alle paar Wochen je Strecke). Täglich für das ganze Netz bräuchte es rund 11.000 Abrufe/Monat (Production, 150 $).
 
