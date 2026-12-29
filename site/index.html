@@ -47,6 +47,15 @@ nav a:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
 .warn{background:#fff3cd;color:#5c4400;padding:10px 14px;border-radius:10px;margin:12px 0;font-size:15px}
 .note{background:#e6f2f4;color:#16495a;padding:10px 14px;border-radius:10px;margin:12px 0;font-size:15px}
 .note .btn,.warn .btn{margin-top:8px;min-height:36px;padding:6px 12px}
+.mbtn{min-height:34px;padding:4px 10px;margin:4px 6px 0 0}
+.picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:6px 0}
+.pick{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.pick summary{display:grid;grid-template-columns:1fr auto;gap:2px 10px;cursor:pointer;list-style:none}
+.pick summary::-webkit-details-marker{display:none}
+.pick summary>.mini:first-child{grid-column:1/-1;font-weight:700;color:var(--sea2)}
+.pick summary>.mini:last-child{grid-column:1/-1}
+.pick[open]{grid-column:1/-1}
+.ri.inpick{border:0;padding:8px 0 0;margin:0}.ri.inpick>.top:first-child{display:none}
 #samBox{position:fixed;right:12px;bottom:12px;max-width:340px;background:#16495a;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.25);z-index:50}
 </style>
 <header class="band">
@@ -126,7 +135,15 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   .tl li{margin:4px 0}
   .stopl{display:grid;gap:8px}
   .stopi{display:grid;grid-template-columns:1fr auto;gap:2px 12px;border-top:1px solid var(--line);padding-top:8px}
+  .watch{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+  .wi{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;grid-template-columns:1fr auto;gap:3px 12px;align-items:baseline}
+  .wi .kind{font-size:12px;font-weight:700;color:var(--mute);letter-spacing:.03em;grid-column:1/-1}
+  .wi .dn{color:var(--good);font-weight:700}.wi .up{color:var(--buy);font-weight:700}
+  .wi svg{width:100%;height:30px;grid-column:1/-1;overflow:visible}
+  .wi .links,.wi .full{grid-column:1/-1}
+  .wi.past{opacity:.6}
   </style>
+  <div class="card" id="watch"><h2>Meine Reisen</h2><p class="hint" id="watchHint">Gemerkte Suchen mit dem heutigen Bestpreis pro Person – gespeichert nur in diesem Browser.</p><div class="watch" id="watchList"></div></div>
   <div class="card">
     <div class="cal-head">
       <div><h2>Preiskalender Direktflüge</h2><p class="hint" id="calHint">Günstigster Nonstop-Preis pro Person und Tag. Tippe einen Tag an für Details und Buchungs-Empfehlung.</p></div>
@@ -506,6 +523,54 @@ const sig=a=>a&&SIG[a.s]?`<span class="pill ${SIG[a.s][1]}">${SIG[a.s][0]}</span
 const holOf=day=>HOL.get(day);
 function getLegs(){return legsP??=fetch('data/legs.json',NC).then(r=>r.json()).then(j=>LEGS=j).catch(()=>{legsP=null;return LEGS={}})}
 
+// ---------- Meine Reisen (Merkliste im Browser: Suche + Preis beim Merken + Tagesverlauf) ----------
+const WL=()=>store.get('watch',[]), WLset=w=>store.set('watch',w.slice(0,12));
+const wKey=x=>x.kind==='fest'?`f|${x.F.o}|${x.F.rt}`:`x|${x.F.from}|${x.F.to}|${x.F.min}|${x.F.max}|${+!!x.F.direct}${+!!x.F.ret}${+!!x.F.out}${+!!x.F.lbc}${+!!x.F.ground}|${x.F.sn}`;
+function festNow(F){const a=D.direct[OUT()]?.[F.o],b=D.direct[RET()]?.[F.rt];
+  return a?.[0]&&b?.[0]?{p:a[0]+b[0],st:F.o,end:F.rt,n:diff(F.o,F.rt),age:Math.max(a[1]||0,b[1]||0),adv:[a[3],b[3]]}:null}
+async function wNow(x){if(x.kind==='fest')return festNow(x.F);
+  const r=(await flexCalc(x.F)).top[0];if(!r)return null;const [st,end]=rSpan(r),P=[...r.x.parts,...r.y.parts];
+  return {p:r.tot,st,end,n:r.n,via:[r.x.stop,r.y.stop].filter(Boolean).map(viaName).join(', '),age:Math.max(0,...P.map(q=>q.v?.[1]||0))}}
+function wSave(kind,F,p){const w=WL(),x={id:Date.now().toString(36),kind,F,p0:p,t0:D.today,h:[[D.today,p]]};
+  if(!w.some(y=>wKey(y)===wKey(x)))WLset([x,...w])}
+const spark=h=>{if(h.length<2)return '';const ps=h.map(x=>x[1]),lo=Math.min(...ps),hi=Math.max(...ps),r=hi-lo||1;
+  const pts=h.map((x,i)=>`${(i/(h.length-1)*100).toFixed(1)},${(26-(x[1]-lo)/r*22).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-label="Preisverlauf seit dem Merken"><polyline points="${pts}" fill="none" stroke="var(--sea2)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`};
+async function renderWatch(){
+  const w=WL(),L=$('#watchList');if(!L)return;
+  if(!w.length){$('#watchHint').textContent='Tipp: In „Fester Termin“ oder „Flexibel suchen“ auf ☆ Merken tippen – dann siehst du hier jeden Tag, wie sich der Preis entwickelt.';L.innerHTML='';return}
+  $('#watchHint').textContent='Gemerkte Suchen mit dem heutigen Bestpreis pro Person – gespeichert nur in diesem Browser.';
+  const out=[];
+  for(const x of w){
+    const past=x.kind==='fest'?(x.F.o||'')<=D.today:(x.F.to||'')<=D.today, now=past?null:await wNow(x);
+    if(now&&(x.h=x.h||[]).at(-1)?.[0]!==D.today){x.h.push([D.today,now.p]);x.h=x.h.slice(-60)}
+    const t=x.kind==='fest'?`Fester Termin · ${x.F.pax||1} ${(x.F.pax||1)>1?'Personen':'Person'}`:`Flexibel · ${x.F.min}–${x.F.max} Nächte${x.F.out||x.F.ret?' · auch mit Stopp':' · nur direkt'}`;
+    const what=x.kind==='fest'?`${fD(x.F.o)} – ${fD(x.F.rt)}`:`${fD(x.F.from)} bis ${fD(x.F.to)}`;
+    const d=now?now.p-x.p0:0, dd=!now?'':Math.abs(d)<1?'gleich wie beim Merken':`<span class="${d<0?'dn':'up'}">${d<0?'▼':'▲'} ${fP(Math.abs(d))}</span> seit dem Merken (${fD(x.t0)})`;
+    const best=now&&x.kind==='flex'?`<span class="mini full">Bestes Angebot: ${fD(now.st)} – ${fD(now.end)} · ${now.n} Nächte${now.via?' · über '+esc(now.via):''}</span>`:'';
+    const sg=now?.adv?[['Hin',now.adv[0]],['Zurück',now.adv[1]]].filter(([,a])=>sig(a)).map(([k,a])=>`${k} ${sig(a)}`).join(' '):'';
+    out.push(`<div class="wi${past?' past':''}"><span class="kind">${t}</span><b>${what}</b><span class="price">${now?fP(now.p):past?'vorbei':'–'}</span>
+      ${best}<span class="mini full">${past?'Reise liegt in der Vergangenheit.':now?`${dd} · Stand ${now.age<1?'gerade eben':now.age<24?`vor ${Math.round(now.age)} Std.`:`vor ${Math.round(now.age/24)} Tagen`}${sg?' · '+sg:''}`:'Gerade keine Preise im Datenbestand.'}</span>
+      ${spark(x.h||[])}
+      <div class="links">${past?'':`<a href="#" data-wopen="${x.id}">Öffnen</a>`}<a href="#" data-wdel="${x.id}">Entfernen</a></div></div>`);
+  }
+  WLset(w);L.innerHTML=out.join('');
+}
+addEventListener('click',async e=>{
+  const m=e.target.closest('[data-merk]');
+  if(m){e.preventDefault();m.disabled=true;
+    if(m.dataset.merk==='fest'){const F={o:$('#tOut').value,rt:$('#tRet').value,pax:+$('#tPax').value||1},n=festNow(F);if(n)wSave('fest',F,n.p)}
+    else{const F=flexF(),r=(await flexCalc(F)).top[0];if(r)wSave('flex',F,r.tot)}
+    m.textContent='★ Gemerkt – steht jetzt im Überblick';return}
+  const del=e.target.closest('[data-wdel]');if(del){e.preventDefault();WLset(WL().filter(x=>x.id!==del.dataset.wdel));renderWatch();return}
+  const op=e.target.closest('[data-wopen]');if(!op)return;e.preventDefault();
+  const x=WL().find(y=>y.id===op.dataset.wopen);if(!x)return;
+  if(x.kind==='fest'){$('#tPax').value=x.F.pax||1;location.hash=`termin/${x.F.o}/${x.F.rt}`;return}
+  const F=x.F;$('#fFrom').value=F.from;$('#fTo').value=F.to;$('#fMin').value=F.min;$('#fMax').value=F.max;$('#fPax').value=F.pax;$('#fSN').value=F.sn||'2-5';
+  for(const k of ['direct','ret','out','lbc','ground'])$('#f'+k[0].toUpperCase()+k.slice(1)).checked=!!F[k];
+  store.set('flex',F);if(location.hash==='#flexibel')route();else location.hash='flexibel';
+});
+
 // ---------- Überblick ----------
 let calDir=store.get('calDir','out'), nMonths=6;
 function quantiles(xs){const s=[...xs].sort((a,b)=>a-b);return [.15,.35,.65,.85].map(q=>s[Math.floor(q*(s.length-1))])}
@@ -533,11 +598,12 @@ function renderStart(){
     html+=`<div class="mon"><h3>${MNL[mo]} ${y}${mmin?` <span class="mini">ab ${fP(mmin)}</span>`:''}</h3><div class="dgrid">${cells}</div></div>`;
   }
   $('#months').innerHTML=html;
+  renderWatch();
   $('#moreMonths').style.display=nMonths*30<D.horizon.direct?'':'none';
   // Ferienfenster
   const W=D.insights.windows||[];
   $('#wins').innerHTML=W.length?W.slice(0,4).map(w=>`<div class="win"><h3>${esc(w.name)}</h3><div class="mini">${fD(w.from)} – ${fD(w.to)}</div>
-    ${['out','ret'].map(k=>{const x=w[k];if(!x)return`<div class="leg"><span class="lbl">${k==='out'?'Hinflug':'Rückflug'}</span><span class="mini" style="grid-column:1/-1">noch keine Preise</span></div>`;
+    ${['out','ret'].map(k=>{const x=w[k];if(!x)return`<div class="leg"><span class="lbl">${k==='out'?'Hinflug':'Rückflug'}</span><span class="mini" style="grid-column:1/-1">${k==='out'&&w.from<=D.today?'Die Ferien haben schon begonnen.':'noch keine Preise'}</span></div>`;
       return `<div class="leg"><span class="lbl">${k==='out'?'Hinflug HAM → LPA':'Rückflug LPA → HAM'}</span><b>${fD(x[1])}</b><span>${sig(x[2])}</span><span class="price">${fP(x[0])}</span><span class="mini" style="grid-column:1/-1">${esc(x[2]?.t||'')}</span></div>`}).join('')}
     <div class="links"><a href="#termin/${w.out?.[1]||w.from}/${w.ret?.[1]||w.to}">Details ansehen</a></div></div>`).join(''):'<div class="empty">Noch keine Ferienpreise im Datenbestand.</div>';
   // Rundreisen
@@ -639,7 +705,8 @@ async function renderTermin(){
   store.set('termin',{o,rt,pax});
   $('#tCards').innerHTML=legCard(OUT(),o,pax,'Hinflug')+(rt||!o?legCard(RET(),rt,pax,'Rückflug'):'');
   const po=D.direct[OUT()]?.[o]?.[0], pr=D.direct[RET()]?.[rt]?.[0];
-  $('#tTotal').innerHTML=po&&pr?`<div class="card total"><div><b>Hin + zurück</b> <span class="mini">${fD(o)} – ${fD(rt)} · ${diff(o,rt)} Nächte</span></div><div class="price">${fP((po+pr)*pax)} <span class="mini">${pax>1?`für ${pax} Personen`:'p. P.'}</span></div></div>`:'';
+  const saved=WL().some(x=>wKey(x)===wKey({kind:'fest',F:{o,rt}}));
+  $('#tTotal').innerHTML=po&&pr?`<div class="card total"><div><b>Hin + zurück</b> <span class="mini">${fD(o)} – ${fD(rt)} · ${diff(o,rt)} Nächte</span><div><button type="button" class="btn ghost mbtn" data-merk="fest"${saved?' disabled':''}>${saved?'★ Gemerkt':'☆ Reise merken'}</button></div></div><div class="price">${fP((po+pr)*pax)} <span class="mini">${pax>1?`für ${pax} Personen`:'p. P.'}</span></div></div>`:'';
   for(const el of $$('#tCards [data-leg]')){
     const r=el.dataset.leg, day=el.dataset.day, h=await histFor(r,day), svg=el.querySelector('svg');
     const ds=h.map(([k])=>{const s=String(k);return `${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6)}`});
@@ -691,13 +758,12 @@ const viaName=x=>x.y&&x.y!==x.hub?`${x.hub.name} + ${x.y.name}`:x.hub.name;
 const gNote=parts=>{const g=parts.filter(p=>p.t==='g');return g.length?` · inkl. ca. ${fP(g.reduce((a,p)=>a+gmid(p.g),0))} ${g.map(p=>p.g.mode).join('/')}`:''};
 
 // ---------- Flexibel ----------
-async function renderFlex(){
-  const [sn0,sn1]=$('#fSN').value.split('-').map(Number);
-  const F={from:$('#fFrom').value,to:$('#fTo').value,min:+$('#fMin').value||1,max:+$('#fMax').value||1,pax:+$('#fPax').value||1,
-    direct:$('#fDirect').checked,ret:$('#fRet').checked,out:$('#fOut').checked,lbc:$('#fLbc').checked,ground:$('#fGround').checked,sn:$('#fSN').value};
-  store.set('flex',F);
-  if(!F.from||!F.to||F.to<=F.from){$('#fRes').innerHTML='<div class="empty">Zeitraum wählen.</div>';return}
-  $('#fInfo').textContent='Lade Zwischenstopp-Preise …';await getLegs();
+const flexF=()=>({from:$('#fFrom').value,to:$('#fTo').value,min:+$('#fMin').value||1,max:+$('#fMax').value||1,pax:+$('#fPax').value||1,
+  direct:$('#fDirect').checked,ret:$('#fRet').checked,out:$('#fOut').checked,lbc:$('#fLbc').checked,ground:$('#fGround').checked,sn:$('#fSN').value});
+// Alle Kombinationen eines Zeitraums → {res: alle, sortiert; top: 20 verschiedene}
+async function flexCalc(F){
+  const [sn0,sn1]=(F.sn||'2-5').split('-').map(Number);
+  if(F.out||F.ret)await getLegs();
   const cities=null;
   const arr={},dep={},keep=(m,k,x)=>{if(!m[k]||x.tot<m[k].tot)m[k]=x};
   for(const [day,v] of Object.entries(D.direct[OUT()]||{}))if(v[0]&&day>=F.from&&day<=F.to)keep(arr,day,{tot:v[0],parts:[{t:'f',o:D.home,d:D.dest,day,v}]});
@@ -711,15 +777,43 @@ async function renderFlex(){
     res.push({tot:x.tot+y.tot,a,b,n,x,y})}
   res.sort((p,q)=>p.tot-q.tot);
   const top=[],seen=new Set();for(const r of res){const k=r.a+(r.x.stop?viaName(r.x.stop):'')+(r.y.stop?viaName(r.y.stop):'');if(seen.has(k))continue;seen.add(k);top.push(r);if(top.length>=20)break}
-  $('#fInfo').innerHTML=(res.length?`${res.length.toLocaleString('de-DE')} Kombinationen geprüft – die 20 günstigsten, Preise pro Person:`:'')+
-    (SAM()?` <button type="button" class="btn ghost" data-sam="flex" style="min-height:34px;padding:4px 10px">Zeitraum mit Google aktualisieren</button>`:'');
-  $('#fRes').innerHTML=top.length?top.map(r=>{const P=[...r.x.parts,...r.y.parts],st=P[0].day,end=P[P.length-1].day;
-    const extra=[r.x.stop?`${r.x.stop.n} N. ${esc(viaName(r.x.stop))}`:'',r.y.stop?`${r.y.stop.n} N. ${esc(viaName(r.y.stop))}`:''].filter(Boolean).join(' · ');
-    return `<div class="ri"><div class="top"><b>${fD(st)} – ${fD(end)}</b><span class="price">${fP(r.tot)}</span></div>
-    <div class="top mini"><span>${r.n} Nächte Gran Canaria${extra?' · '+extra:''}${gNote(P)}</span><span>${F.pax>1?`${fP(r.tot*F.pax)} für ${F.pax}`:'p. P.'}</span></div>
-    <ol class="legs">${P.map(p=>partLi(p,F.pax)).join('')}</ol></div>`}).join(''):'<div class="empty">Keine passende Kombination im Datenbestand. Zeitraum größer wählen, mehr Städte zulassen oder in ein paar Tagen wieder schauen – die Daten wachsen mit jedem Lauf.</div>';
+  // günstigste Reise nur mit Direktflügen (eigene Rechnung: oben zählt je Tag nur die günstigste Variante)
+  let dir=null;
+  if(F.direct)for(const [a,v] of Object.entries(D.direct[OUT()]||{})){if(!v[0]||a<F.from||a>F.to)continue;
+    for(let n=F.min;n<=F.max;n++){const b=add(a,n),w=D.direct[RET()]?.[b];if(!w?.[0]||b>F.to)continue;
+      if(!dir||v[0]+w[0]<dir.tot)dir={tot:v[0]+w[0],a,b,n,x:{tot:v[0],parts:[{t:'f',o:D.home,d:D.dest,day:a,v}]},y:{tot:w[0],parts:[{t:'f',o:D.dest,d:D.home,day:b,v:w}]}}}}
+  return {res,top,dir};
 }
-$('#fForm').addEventListener('change',renderFlex);
+// Drei Tipps statt 20 Zeilen: günstigste, nur direkt, mehr Nächte für wenig Aufpreis
+function flexPicks(res,dir){
+  if(!res.length)return [];
+  const c=res[0],out=[{k:'Am günstigsten',r:c,why:'bester Preis im Zeitraum'}];
+  if(dir&&(c.x.stop||c.y.stop)&&dir.tot>c.tot)out.push({k:'Nur Direktflüge',r:dir,why:`+${fP(dir.tot-c.tot)} gegenüber dem günstigsten`});
+  const long=res.filter(r=>r.tot<=c.tot*1.15+10).sort((a,b)=>b.n-a.n||a.tot-b.tot)[0];
+  if(long&&long.n>c.n&&long!==dir)out.push({k:'Mehr Urlaub fürs Geld',r:long,why:`${long.n-c.n} Nächte mehr für +${fP(long.tot-c.tot)}`});
+  return out;
+}
+const rSpan=r=>{const P=[...r.x.parts,...r.y.parts];return [P[0].day,P[P.length-1].day]};
+function riHtml(r,pax,cls='ri'){const P=[...r.x.parts,...r.y.parts],st=P[0].day,end=P[P.length-1].day;
+  const extra=[r.x.stop?`${r.x.stop.n} N. ${esc(viaName(r.x.stop))}`:'',r.y.stop?`${r.y.stop.n} N. ${esc(viaName(r.y.stop))}`:''].filter(Boolean).join(' · ');
+  return `<div class="${cls}"><div class="top"><b>${fD(st)} – ${fD(end)}</b><span class="price">${fP(r.tot)}</span></div>
+  <div class="top mini"><span>${r.n} Nächte Gran Canaria${extra?' · '+extra:''}${gNote(P)}</span><span>${pax>1?`${fP(r.tot*pax)} für ${pax}`:'p. P.'}</span></div>
+  <ol class="legs">${P.map(p=>partLi(p,pax)).join('')}</ol></div>`}
+async function renderFlex(){
+  const F=flexF();
+  store.set('flex',F);
+  if(!F.from||!F.to||F.to<=F.from){$('#fRes').innerHTML='<div class="empty">Zeitraum wählen.</div>';return}
+  $('#fInfo').textContent='Lade Zwischenstopp-Preise …';
+  const {res,top,dir}=await flexCalc(F);
+  const saved=WL().some(x=>wKey(x)===wKey({kind:'flex',F}));
+  $('#fInfo').innerHTML=(res.length?`${res.length.toLocaleString('de-DE')} Kombinationen geprüft, Preise pro Person.`:'')+
+    (res.length?` <button type="button" class="btn ghost mbtn" data-merk="flex"${saved?' disabled':''}>${saved?'★ Gemerkt':'☆ Suche merken'}</button>`:'')+
+    (SAM()?` <button type="button" class="btn ghost mbtn" data-sam="flex">Zeitraum mit Google aktualisieren</button>`:'');
+  const pk=flexPicks(res,dir);
+  $('#fRes').innerHTML=top.length?(pk.length>1?`<div class="picks">${pk.map(x=>`<details class="pick"><summary><span class="mini">${x.k}</span><b>${fD(rSpan(x.r)[0])} – ${fD(rSpan(x.r)[1])}</b><span class="price">${fP(x.r.tot)}</span><span class="mini">${x.r.n} Nächte · ${x.why}</span></summary>${riHtml(x.r,F.pax,'ri inpick')}</details>`).join('')}</div><h3 style="margin:14px 0 4px">Die 20 günstigsten</h3>`:'')+
+    top.map(r=>riHtml(r,F.pax)).join(''):'<div class="empty">Keine passende Kombination im Datenbestand. Zeitraum größer wählen, mehr Städte zulassen oder in ein paar Tagen wieder schauen – die Daten wachsen mit jedem Lauf.</div>';
+}
+let fT=null;$('#fForm').addEventListener('change',()=>{clearTimeout(fT);fT=setTimeout(renderFlex,250)});   // kurz warten: ein Tipp auf „Merken“ geht nicht verloren
 
 // ---------- Multistopp ----------
 let mCities=new Set(store.get('mcities',[]));

@@ -51,3 +51,8 @@ Preise pro Person, einfache Strecke, ohne Aufgabegepäck. Zwischenstopps sind ge
 3. **Token eintragen:** Erweiterung → *Einstellungen* → Token einfügen → *Verbindung testen*.
 4. **Nutzen:** Im Radar erscheint „Mit Google aktualisieren“ (Überblick und Flexibel). Oder einfach Google Flights mit *Nur Hinflug*, *Nonstop*, *1 Erwachsener* öffnen – Kalender- und Suchpreise gehen automatisch an den Radar.
 
+## Meine Reisen und Tipps
+
+- **Meine Reisen:** In „Fester Termin“ und „Flexibel suchen“ lässt sich jede Suche mit ☆ merken. Der Überblick zeigt dann täglich den aktuellen Bestpreis, die Änderung seit dem Merken und einen kleinen Preisverlauf. Gespeichert wird nur im Browser (localStorage), nichts landet im öffentlichen Repo.
+- **Drei Tipps in „Flexibel suchen“:** am günstigsten, nur Direktflüge (falls der günstigste Weg einen Stopp hat) und „mehr Urlaub fürs Geld“ (mehr Nächte für höchstens ~15 % Aufpreis).
+
