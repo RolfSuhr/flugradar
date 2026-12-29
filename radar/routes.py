@@ -21,6 +21,12 @@ DE_NAME = {
     "Puerto del Rosario": "Fuerteventura", "Santa Cruz De La Palma": "La Palma", "Arrecife": "Lanzarote",
     "Jerez De La Frontera": "Jerez", "Bucharest": "Bukarest", "Seville": "Sevilla", "Athens": "Athen",
     "Palma de Mallorca": "Mallorca", "Ibiza": "Ibiza", "Brussels": "Brüssel", "Hanover": "Hannover",
+    "Rome": "Rom", "Milan": "Mailand", "Venice": "Venedig", "Florence": "Florenz", "Nice": "Nizza", "Belgrade": "Belgrad",
+    "Rhodes": "Rhodos", "Corfu": "Korfu", "Cairo": "Kairo", "Gothenburg": "Göteborg", "Malmo": "Malmö", "Gdansk": "Danzig",
+    "Wroclaw": "Breslau", "Poznan": "Posen", "Katowice": "Kattowitz", "Lubeck": "Lübeck", "Muenster": "Münster",
+    "Saarbrucken": "Saarbrücken", "Tenerife": "Teneriffa", "Las Palmas": "Gran Canaria", "Mahon": "Menorca",
+    "Valverde": "El Hierro", "San Sebastian De La Gomera": "La Gomera", "Westerland": "Sylt", "Moscow": "Moskau",
+    "Thessaloniki": "Thessaloniki", "Heraklion": "Heraklion", "Chania": "Chania", "Kos": "Kos", "Zakynthos": "Zakynthos",
 }
 CANARY = {"ACE", "FUE", "TFS", "TFN", "SPC", "VDE", "GMZ"}
 REGIONS = [  # Reihenfolge = Anzeige
@@ -51,7 +57,11 @@ def _subset(data):
     rel = keys | {x for k in keys for x in (*out[k], *inb[k])}
     ap = {a: {"n": data[a].get("name", a), "c": data[a].get("city_name", a), "cc": data[a].get("country_code", "")}
           for a in rel if a in data}
-    return {"v": 2, "fetched": int(time.time()), "out": out, "in": inb, "ap": ap}
+    # alle Flughäfen mit Linienflügen (für die Flugsuche): [Code, Stadt, Name, Land]
+    fix = {"LBC": "Lübeck"}               # Datensatz zählt Lübeck zu Hamburg
+    allap = sorted([a, fix.get(a) or DE_NAME.get(v.get("city_name") or a, v.get("city_name") or a), v.get("name") or a, v.get("country_code") or ""]
+                   for a, v in data.items() if v.get("routes") and len(a) == 3)
+    return {"v": 3, "fetched": int(time.time()), "out": out, "in": inb, "ap": ap, "all": allap}
 
 
 def load(store: Path):
@@ -59,7 +69,7 @@ def load(store: Path):
     p = store / "meta" / "routes.json"
     if p.exists():
         sub = json.loads(p.read_text())
-        if sub.get("v") == 2 and set(C.HOPS) <= set(sub["out"]) and time.time() - sub["fetched"] < C.ROUTES_MAX_AGE_D * 86400:
+        if sub.get("v") == 3 and set(C.HOPS) <= set(sub["out"]) and time.time() - sub["fetched"] < C.ROUTES_MAX_AGE_D * 86400:
             return sub
     try:
         sub = _subset(get_json(C.ROUTES_URL, timeout=120))

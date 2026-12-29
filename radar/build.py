@@ -3,7 +3,7 @@ import argparse, csv, gzip, json, shutil, statistics
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from . import stays, config as C, eurostat, ground, holidays, predict, routes
+from . import stays, config as C, eurostat, explore, ground, holidays, predict, routes
 from .store import State, read_runs
 
 AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
@@ -154,6 +154,8 @@ def main():
     }
     (out / "data" / "core.json").write_text(json.dumps(core, ensure_ascii=False, separators=(",", ":")))
     (out / "data" / "legs.json").write_text(json.dumps(legs, separators=(",", ":")))
+    (out / "data" / "explore.json").write_text(json.dumps(explore.page(store, today), ensure_ascii=False, separators=(",", ":")))
+    (out / "data" / "airports.json").write_text(json.dumps(sub.get("all") or [], ensure_ascii=False, separators=(",", ":")))
     sx = _stays(store, today)
     (out / "data" / "stays.json").write_text(json.dumps(sx, ensure_ascii=False, separators=(",", ":")))
     site = Path(__file__).parent.parent / "site"

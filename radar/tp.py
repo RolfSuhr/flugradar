@@ -8,8 +8,8 @@ from datetime import date, datetime, timedelta, timezone
 from . import config as C
 
 API = "https://api.travelpayouts.com"
-BUDGET = 300                     # Abfragen je Lauf
-PAUSE = 1.1                      # Sekunden zwischen Abfragen (≈ 55 je Minute)
+BUDGET = 450                     # Abfragen je Lauf (Travelpayouts erlaubt ein Vielfaches je Minute)
+PAUSE = 0.8                      # Sekunden zwischen Abfragen (≈ 75 je Minute)
 MONTHS = {"direct": 11, "lm": 1, "ret": 6, "out": 4, "hop": 6}   # Monate voraus
 WET = {"PT", "GB", "IE", "IS", "FO"}
 CANARY = {"LPA", "TFS", "TFN", "ACE", "FUE", "SPC", "VDE", "GMZ"}

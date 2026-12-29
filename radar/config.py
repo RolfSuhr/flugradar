@@ -48,6 +48,13 @@ KIEL = {
     "BLL": [["Bus nach Vejle + Bahn über Flensburg", 290, 40, 80, 0]],
 }
 
+# Entdecken („Überall“ in der Flugsuche, kostenlos): alle Ziele je Monat ab den Flughäfen rund um Kiel + Gran Canaria
+EXPLORE_FROM = ["HAM", "LBC", "BRE", "HAJ", "BER", "CPH", "BLL", "LPA"]
+EXPLORE_MONTHS = 6
+# Tagespreise inkl. Umstieg (Flugsuche „Alle Flüge“ auch ohne Browser-Erweiterung)
+ANY_ROUTES = [("HAM", "LPA"), ("LPA", "HAM"), ("LBC", "LPA"), ("LPA", "LBC")]
+ANY_MONTHS = 11
+
 # Strecken, die im Routen-Datensatz noch fehlen (Ryanair ab 30.03.2027)
 EXTRA_ROUTES = [("ALC", "LBC", "Ryanair"), ("LBC", "ALC", "Ryanair")]
 

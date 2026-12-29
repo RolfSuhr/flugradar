@@ -62,6 +62,14 @@ Reiter „Flugsuche“: Von/Nach (Stadt oder Flughafen, z. B. „London (alle)�
 
 Mit dem Browser-Sammler kommt „Live bei Google prüfen“ dazu: Die Erweiterung öffnet die Strecke kurz in Google Flights, die Preise erscheinen sofort in der Flugsuche und landen über `inbox.yml` auch im Radar – für jede Strecke, nicht nur die bekannten. Im Reiter „Zwischenstopps“ holt „Top 6 mit Google aktualisieren“ die Teilstrecken der sechs günstigsten Varianten.
 
+**Überall (Entdecken):** Als Ziel „Überall“ wählen → günstigste Ziele je Monat ab Hamburg, Lübeck, Bremen, Hannover, Berlin, Kopenhagen, Billund oder Gran Canaria, mit Monats-Reitern; antippen übernimmt Ziel und Datum. In der Flugsuche sind jetzt alle rund 3.800 Flughäfen mit Linienflügen wählbar (Vorschläge beim Tippen); für Strecken ohne Tagespreise zeigt die Liste den Monatsbestpreis aus „Entdecken“.
+
+**Kostenlose Quellen (`radar/explore.py`, eigener Topf nach den Gran-Canaria-Abfragen):**
+- Aviasales Data API: je Abflughafen + Monat eine Abfrage für *alle* Ziele (mit und ohne Umstieg, `prices_for_dates` mit `unique=true`), dazu Tagesbestpreise inkl. Umstieg für Hamburg/Lübeck ⇄ Gran Canaria (`grouped_prices`) – damit zeigt „Alle Flüge“ auch ohne Erweiterung die günstigste Umsteigeverbindung. Nah (3 Monate) alle 20 Std., weiter weg alle 44 Std.; höchstens 50 Abfragen je Lauf.
+- Ryanair: öffentliche Preisliste (`farfnd/v4/oneWayFares`) – alle Ryanair-Ziele je Abflughafen + Monat, höchstens 30 Abfragen je Lauf. Normale Anfragen ohne Browser-Tarnung; lehnt Ryanair ab, setzt der Radar einen Tag aus.
+- Der Haupttopf für Aviasales (Gran Canaria + Netz) wurde auf 450 Abfragen je Lauf erhöht. SerpApi bleibt ausschließlich für Gran Canaria und Last Minute.
+- Stand liegt in `state/explore.json`, die Seite bekommt `data/explore.json` und `data/airports.json` (Flughäfen aus dem Routen-Datensatz).
+
 **Alle Flüge (ab Sammler 1.0.3):** Filter „Alle Flüge / Nur Nonstop“. Mit „Alle Flüge“ öffnet „Live bei Google prüfen“ die Suche ohne Nonstop-Filter und gleich mit der ganzen Liste (`tfu`-Parameter) – die Flugsuche zeigt dann alle Verbindungen wie Google: Umstiege mit Wartezeit, Übernacht- und Flughafenwechsel-Hinweise, „Weitere N Verbindungen“. Diese Verbindungen und der Kalender inkl. Umstieg bleiben nur auf der Seite (gehen nicht in den Radar, der rechnet nur mit Nonstop-Preisen); Nonstop-Suchen liefern weiter an den Radar. Ältere Sammler-Versionen erkennt die Seite (`sammler.json` neben dem ZIP) und zeigt einen Update-Hinweis. Nach einem Update der Erweiterung die Radar-Seite einmal neu laden.
 
 Mehr Strecken automatisch tagesaktuell: Der SerpApi-Planer richtet sich nach dem Tarif. Ab 1.000 Abrufen/Monat (Starter, 25 $) nimmt er die Zwischenstopp-Strecken dazu (rund 360 Strecken, also nur alle paar Wochen je Strecke). Täglich für das ganze Netz bräuchte es rund 11.000 Abrufe/Monat (Production, 150 $).

@@ -199,6 +199,9 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   .gsr .t sup{font-size:11px;font-weight:600;color:var(--mute);margin-left:2px}.gsr .warn{color:var(--buy)}
   .gsmore{display:block;width:100%;border:0;border-top:1px solid var(--line);background:var(--card);color:var(--sea2);padding:10px;font-weight:600;cursor:pointer;min-height:44px}
   .gsnote{border:1px dashed var(--line);border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px}
+  .gsmon{display:flex;gap:6px;overflow-x:auto;margin:10px 0;padding-bottom:2px}
+  .gsmon button{flex:0 0 auto;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);padding:8px 14px;cursor:pointer;white-space:nowrap;min-height:40px;font-weight:600}
+  .gsmon button.on{background:var(--sea2);border-color:var(--sea2);color:#fff}
   .gssum{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:12px;border-radius:12px;background:light-dark(#fff4e8,#33281c);margin:10px 0}
   .gsgrid{overflow-x:auto}.gsgrid table{border-collapse:collapse;font-size:13px;min-width:100%}
   .gsgrid th,.gsgrid td{border:1px solid var(--line);padding:6px 4px;text-align:center;white-space:nowrap}
@@ -599,12 +602,16 @@ addEventListener('click',e=>{const j=e.target.closest('[data-samj]');if(j){samRu
   else{const F=store.get('flex',{});if(F.from&&F.to)samRun(samJobs(P,F.from,F.to))}});
 const NC={cache:'no-cache'};   // Daten immer beim Server nachfragen (sonst passt alte Datei nicht zur neuen Seite)
 let D=null, LEGS=null, legsP=null, HOL=new Map(), HUB={}, HUBN={}, GN={}, view='start';
+let APS=null, apsP=null, EXP=null, expP=null;   // alle Flughäfen (Flugsuche) · Entdecken: alle Ziele je Monat + Umsteigepreise
 const OUT=()=>`${D.home}-${D.dest}`, RET=()=>`${D.dest}-${D.home}`;
-const city=c=>c===D.dest?'Gran Canaria':c===D.home?'Hamburg':c==='LBC'?'Lübeck':(HUB[c]||D.airports[c]?.c||c);
+const city=c=>c===D.dest?'Gran Canaria':c===D.home?'Hamburg':c==='LBC'?'Lübeck':(HUB[c]||D.airports[c]?.c||APS?.[c]?.c||c);
 const al=c=>D.airlines[c]||c;
 const sig=a=>a&&SIG[a.s]?`<span class="pill ${SIG[a.s][1]}">${SIG[a.s][0]}</span>`:'';
 const holOf=day=>HOL.get(day);
 function getLegs(){return legsP??=fetch('data/legs.json',NC).then(r=>r.json()).then(j=>LEGS=j).catch(()=>{legsP=null;return LEGS={}})}
+function getAps(){return apsP??=fetch('data/airports.json',NC).then(r=>r.json()).then(j=>{const m={};for(const [c,ci,n,cc] of j)m[c]={c:ci,n,cc};return APS=m}).catch(()=>{apsP=null;return APS=APS||{}})}
+function getExp(){return expP??=fetch('data/explore.json',NC).then(r=>r.json()).then(j=>EXP=j).catch(()=>{expP=null;return EXP=EXP||{o:{},any:{},months:[]}})}
+const CNAME=(()=>{try{const n=new Intl.DisplayNames(['de'],{type:'region'});return cc=>{try{return cc?n.of(cc):''}catch(e){return cc}}}catch(e){return cc=>cc}})();
 
 // ---------- Meine Reisen (Merkliste im Browser: Suche + Preis beim Merken + Tagesverlauf) ----------
 const WL=()=>store.get('watch',[]), WLset=w=>store.set('watch',w.slice(0,12));
@@ -851,17 +858,34 @@ const LIVE={};   // frisch vom Browser-Sammler, nur in dieser Sitzung
 const LIVEA={}, TRIPS={};   // inkl. Umstieg (nur Anzeige): Kalender-Tagespreise und alle Verbindungen je Strecke und Tag
 let gsMore={};
 function gsIndex(){
-  if(gsIdx&&gsIdx.L===LEGS)return gsIdx;
-  const set=new Set();for(const r of [...Object.keys(D.direct),...Object.keys(LEGS||{}),...Object.keys(LIVE)]){const [o,d]=r.split('-');set.add(o);set.add(d)}
-  const by={};for(const a of set)(by[city(a)]??=[]).push(a);
-  return gsIdx={L:LEGS,set,by};
+  if(gsIdx&&gsIdx.L===LEGS&&gsIdx.A===APS)return gsIdx;
+  const known=new Set();for(const r of [...Object.keys(D.direct),...Object.keys(LEGS||{}),...Object.keys(LIVE)]){const [o,d]=r.split('-');known.add(o);known.add(d)}
+  const set=new Set([...known,...Object.keys(APS||{})]);
+  // Gruppen = Stadt + Land (London ≠ London/Kanada); „(alle)“ nur bei mehreren Flughäfen
+  const gm={};for(const a of set){const c=city(a),cc=APS?.[a]?.cc||D.airports[a]?.cc||'';(gm[c+'|'+cc]??={c,cc,aps:[]}).aps.push(a)}
+  const groups=Object.values(gm),cnt={};for(const g of groups){g.aps.sort();cnt[g.c]=(cnt[g.c]||0)+1}
+  const grpOf={};for(const g of groups){const top=groups.filter(x=>x.c===g.c).sort((x,y)=>y.aps.length-x.aps.length)[0]===g;
+    g.label=cnt[g.c]>1&&!top?`${g.c}, ${CNAME(g.cc)} (alle)`:`${g.c} (alle)`;for(const a of g.aps)grpOf[a]=g}
+  return gsIdx={L:LEGS,A:APS,set,known,groups,grpOf};
 }
-const apLabel=os=>!os?.length?'':os.length>1?`${city(os[0])} (alle)`:`${city(os[0])} (${os[0]})`;
+const apLabel=os=>!os?.length?'':os[0]==='*'?'Überall':os.length>1?(gsIndex().grpOf[os[0]]?.label||`${city(os[0])} (alle)`):`${city(os[0])} (${os[0]})`;
 function parseAps(t){t=(t||'').trim();if(!t)return [];
+  if(/^(überall|ueberall|irgendwohin|\*)$/i.test(t))return ['*'];
   const m=t.match(/\(([A-Z]{3})\)\s*$/);if(m)return [m[1]];
-  if(/^[A-Za-z]{3}$/.test(t))return [t.toUpperCase()];
-  const I=gsIndex(),n=t.replace(/\s*\(alle\)\s*$/i,'').toLowerCase(),k=Object.keys(I.by).find(c=>c.toLowerCase()===n);
-  return k?[...I.by[k]].sort():[]}
+  const I=gsIndex();if(/^[A-Za-z]{3}$/.test(t)&&I.set.has(t.toUpperCase()))return [t.toUpperCase()];
+  const g=I.groups.find(g=>g.label.toLowerCase()===t.toLowerCase());if(g)return [...g.aps];
+  const n=t.replace(/\s*\(alle\)\s*$/i,'').toLowerCase(),G=I.groups.filter(g=>g.c.toLowerCase()===n).sort((x,y)=>y.aps.length-x.aps.length);
+  return G.length?[...G[0].aps]:[]}
+// Vorschläge beim Tippen (statt 5.000 Einträgen auf einmal)
+function apOpts(q){const I=gsIndex(),t=(q||'').trim().toLowerCase().replace(/\s*\(alle\)$/,''),out=[],add=v=>{if(out.length<40&&!out.includes(v))out.push(v)};
+  if(!t){add('Überall');for(const a of [...I.known].sort((x,y)=>city(x).localeCompare(city(y),'de')))add(`${city(a)} (${a})`);return out}
+  if('überall'.startsWith(t))add('Überall');
+  if(/^[a-z]{3}$/.test(t)&&I.set.has(t.toUpperCase())){const c=t.toUpperCase();add(`${city(c)} (${c})`)}
+  const G=I.groups.filter(g=>g.c.toLowerCase().startsWith(t)).sort((x,y)=>(y.aps.length-x.aps.length)||x.c.localeCompare(y.c,'de'));
+  for(const g of G){if(g.aps.length>1)add(g.label);for(const a of g.aps)add(`${city(a)} (${a})`)}
+  if(out.length<40&&t.length>=3)for(const a of I.set){const n=APS?.[a]?.n;if(n&&n.toLowerCase().includes(t))add(`${city(a)} (${a})`)}
+  return out}
+const fillAps=v=>{$('#gsAps').innerHTML=apOpts(v).map(x=>`<option value="${esc(x)}">`).join('')};
 // Tageswert einer Strecke: Live-Fund > Direktdaten > Netzdaten
 function dayE(o,d,day){const r=`${o}-${d}`,L=LIVE[r]?.[day];if(L)return L;
   const v=D.direct[r]?.[day];if(v)return {p:v[0],age:v[1],fl:v[2]||[],src:v[5],adv:v[3]};
@@ -870,8 +894,9 @@ function bestDay(os,ds,day){let b=null;for(const o of os)for(const d of ds){cons
 const tripsFor=(os,ds,day)=>os.flatMap(o=>ds.flatMap(d=>TRIPS[`${o}-${d}`]?.[day]||[]));
 // Tagespreis je nach Filter: Nonstop – oder auch mit Umstieg, wo live geprüft
 function dayBest(os,ds,day){const n=bestDay(os,ds,day);if(!GS?.all)return n;let b=null;
-  for(const o of os)for(const d of ds){const r=`${o}-${d}`,T=TRIPS[r]?.[day],c=LIVEA[r]?.[day];
-    const p=Math.min(T?.length?Math.min(...T.map(t=>t.p)):Infinity,c?.p??Infinity);if(p<Infinity&&(!b||p<b.p))b={p,o,d,age:0,src:'b',any:1}}
+  for(const o of os)for(const d of ds){const r=`${o}-${d}`,T=TRIPS[r]?.[day],c=LIVEA[r]?.[day],x=EXP?.any?.[r]?.[day];
+    const p=Math.min(T?.length?Math.min(...T.map(t=>t.p)):Infinity,c?.p??Infinity);if(p<Infinity&&(!b||p<b.p))b={p,o,d,age:0,src:'b',any:1}
+    if(x&&(!b||x[0]<b.p))b={p:x[0],o,d,age:x[6],src:'a',any:1}}
   return b&&(!n||b.p<n.p)?b:n}
 function dayFlights(os,ds,day){const out=[],seen=new Set();
   for(const o of os)for(const d of ds){const e=dayE(o,d,day);if(!e?.p)continue;
@@ -893,10 +918,9 @@ function gsSave(){store.set('gs',GS);const h=`suche/${GS.os.join(',')}/${GS.ds.j
 async function renderSuche(a,b,c,d){
   if(!GS)gsLoad();
   if(a){GS.os=a.split(',');GS.ds=(b||'').split(',');if(c)GS.a=c;GS.rt=!!d;if(d)GS.b=d}
-  if(!LEGS)$('#gsRes').innerHTML='<div class="card"><div class="empty">Lade Strecken …</div></div>';
-  await getLegs();
-  const I=gsIndex();
-  $('#gsAps').innerHTML=Object.keys(I.by).sort((x,y)=>x.localeCompare(y,'de')).flatMap(c=>{const l=I.by[c].sort();return [...(l.length>1?[`${c} (alle)`]:[]),...l.map(a=>`${c} (${a})`)]}).map(v=>`<option value="${esc(v)}">`).join('');
+  if(!LEGS||!APS)$('#gsRes').innerHTML='<div class="card"><div class="empty">Lade Strecken …</div></div>';
+  await Promise.all([getLegs(),getAps(),getExp()]);
+  if(!$('#gsAps').options.length)fillAps('');
   if(!$('#gsPax').options.length)paxOpts($('#gsPax'));
   $('#gsFrom').value=apLabel(GS.os);$('#gsTo').value=apLabel(GS.ds);$('#gsTrip').value=GS.rt?'rt':'ow';$('#gsPax').value=GS.pax;$('#gsStops').value=GS.all?'all':'ns';
   if(SAM()&&SAMLATEST===null){SAMLATEST='';fetch('sammler.json',NC).then(r=>r.ok?r.json():null).then(j=>{if(j?.v){SAMLATEST=j.v;if(view==='suche')gsResults()}}).catch(()=>{})}
@@ -920,7 +944,7 @@ function gsCal(){const el=$('#gsCal');if(!gsPick){el.hidden=true;return}el.hidde
       c+=`<button type="button" class="dy${k===sel?' sel':''}${rng?' rng':''}${x&&x.p<=lo?' lo':''}" data-d="${k}"${past?' disabled':''}>${+k.slice(8)}<small>${x?Math.round(x.p):''}</small></button>`}
     html+=`<div><b>${MNL[M.f.getMonth()]} ${M.f.getFullYear()}</b><div class="dg">${c}</div></div>`}
   el.innerHTML=`<div class="hd"><button type="button" class="btn ghost mbtn" data-cm="-1" aria-label="Früher">‹</button><b>${ret?'Rückflug wählen':'Hinflug wählen'} · ${esc(apLabel(os))} → ${esc(apLabel(ds))}</b><button type="button" class="btn ghost mbtn" data-cm="1" aria-label="Später">›</button></div>
-    <div class="ms">${html}</div><p class="mini" style="margin:8px 0 0">Preise pro Person${GS.all?' – Nonstop, mit Umstieg nur, wo live bei Google geprüft':', nur Nonstop'}. Grün = günstig für diese Strecke. Leere Tage: kein Preis bekannt.</p>
+    <div class="ms">${html}</div><p class="mini" style="margin:8px 0 0">Preise pro Person${GS.all?' – auch mit Umstieg, soweit bekannt (Aviasales für Hamburg/Lübeck ⇄ Gran Canaria, sonst nach „Live prüfen“)':', nur Nonstop'}. Grün = günstig für diese Strecke. Leere Tage: kein Preis bekannt.</p>
     <div class="row" style="margin-top:6px"><button type="button" class="btn" data-cdone="1">Fertig</button></div>`;
 }
 function gsRow(f,pax,day){const fr=f.al==='FR';
@@ -928,15 +952,44 @@ function gsRow(f,pax,day){const fr=f.al==='FR';
     <span class="t">${f.dep?`${esc(f.dep)} – ${esc(f.arr)}`:'Tagesbestpreis'}</span><span class="pr">${fP(f.p)}<small>${pax>1?`${fP(f.p*pax)} für ${pax}`:'p. P.'}</small></span>
     <span class="m">${f.al?esc(al(f.al)):'Airline und Uhrzeit: antippen → Google Flights'}${f.fn?` · ${esc(f.fn)}`:''} · ${f.dur?durT(f.dur)+' · ':''}Nonstop · ${f.o}–${f.d}</span>
     <div class="more"><span class="mini">Stand ${ageT(f.age)}${srcNote(f.src)||(f.src==='g'?' · Quelle: Google Flights':'')}</span>${links(f.o,f.d,day,pax,fr)}</div></div>`}
-function tripRow(t,pax){const a=t.al[0]||'?',L=t.lay||[];
+function tripRow(t,pax){const a=t.al[0]||'?',L=t.lay||[],av=t.src==='a';
   const warn=[t.self?'selbst umsteigen (getrennte Tickets)':'',L.some(l=>l[3])?'Flughafenwechsel':'',L.some(l=>l[4])?'Umstieg über Nacht':''].filter(Boolean);
-  const st=t.st?`${t.st} Stopp${t.st>1?'s':''} (${L.map(l=>esc(l[0])).join(', ')})`:'Nonstop';
+  const st=t.st?`${t.st} Stopp${t.st>1?'s':''}${L.length?` (${L.map(l=>esc(l[0])).join(', ')})`:''}`:'Nonstop';
   return `<div class="gsr"><span class="gsa" style="background:${alCol(a)}">${esc(t.al.length>1?a+'+':a)}</span>
-    <span class="t">${esc(t.dep)} – ${esc(t.arr)}${t.ad?`<sup>+${t.ad}</sup>`:''}</span><span class="pr">${fP(t.p)}<small>${pax>1?`${fP(t.p*pax)} für ${pax}`:'p. P.'}</small></span>
+    <span class="t">${esc(t.dep||'')}${t.arr?` – ${esc(t.arr)}`:av?' <small class="mini">günstigste Verbindung</small>':''}${t.ad?`<sup>+${t.ad}</sup>`:''}</span><span class="pr">${fP(t.p)}<small>${pax>1?`${fP(t.p*pax)} für ${pax}`:'p. P.'}</small></span>
     <span class="m">${esc(t.an||t.al.map(al).join(', '))} · ${durT(t.dur)} · ${st} · ${esc(t.o)}–${esc(t.d)}${warn.length?` · <span class="warn">⚠ ${warn.join(', ')}</span>`:''}</span>
     <div class="more">${L.map(l=>`<div class="mini">Umstieg in ${esc(l[2]||city(l[0]))} (${esc(l[0])}${l[3]?`, Weiterflug ab ${esc(l[3])}`:''}): ${durT(l[1])||'?'}${l[4]?' · über Nacht':''}</div>`).join('')}
-      <div class="mini">Flüge ${t.fn.map(esc).join(' · ')} · Stand ${ageT((Date.now()-t.at)/36e5)} · Quelle: Google Flights (Browser-Sammler)</div>
-      <div class="links"><a href="${gLink([t.o],[t.d],t.day,pax,false)}" target="_blank" rel="noopener">Bei Google Flights buchen ↗</a></div></div></div>`}
+      <div class="mini">${t.fn.length?`Flüge ${t.fn.map(esc).join(' · ')} · `:''}Stand ${ageT(av?t.ageh:(Date.now()-t.at)/36e5)} · Quelle: ${av?'Aviasales (Preis aus Suchen der letzten 48 Std. – Uhrzeit und Umstieg bei Google prüfen)':'Google Flights (Browser-Sammler)'}</div>
+      <div class="links"><a href="${gLink([t.o],[t.d],t.day,pax,false)}" target="_blank" rel="noopener">Bei Google Flights ${av?'ansehen':'buchen'} ↗</a></div></div></div>`}
+// Monatshinweis aus „Entdecken“, wenn der Radar für die Strecke keine Tagespreise hat
+function expHint(os,ds,day){if(!EXP?.o)return '';const m=day.slice(0,7),mm=+m.slice(5),H=[];
+  for(const o of os)for(const d of ds){const x=EXP.o[o]?.[d]?.[m];if(!x)continue;const at=k=>`am ${k}.${mm}.`;
+    if(x.a&&GS.all&&x.a[2])H.push(`mit Umstieg ab ${fP(x.a[0])} ${at(x.a[1])} (${esc(al(x.a[3]))}, Aviasales)`);
+    if(x.n)H.push(`nonstop ab ${fP(x.n[0])} ${at(x.n[1])} (${esc(al(x.n[2]))}, Aviasales)`);
+    if(x.r)H.push(`Ryanair ab ${fP(x.r[0])} ${at(x.r[1])}`)}
+  return H.length?`<div style="margin-top:6px"><b>Im ${MNL[mm-1]}:</b> ${H.join(' · ')}. Tagespreise: Datum wählen und live bei Google prüfen.</div>`:''}
+// „Überall“: günstigste Ziele je Monat ab dem gewählten Abflughafen (wie Google Flights „Entdecken“)
+let gsXM=null,gsXN=40;
+function gsExplore(){const R=$('#gsRes'),os=GS.os,ms=(EXP?.months||[]).filter(m=>m>=D.today.slice(0,7));
+  const srcs=os.filter(o=>EXP?.o?.[o]);
+  if(!srcs.length){R.innerHTML=`<div class="card"><div class="empty">Für „Überall“ kennt der Radar Preise ab ${(EXP?.from||[]).map(c=>esc(city(c))).join(', ')||'– (wird gerade aufgebaut)'}. Wähle einen dieser Abflughäfen.</div></div>`;return}
+  const m=gsXM&&ms.includes(gsXM)?gsXM:(ms.find(x=>x>=GS.a.slice(0,7))||ms[0]),mm=+m.slice(5),best={};
+  for(const o of srcs)for(const [d,M] of Object.entries(EXP.o[o])){const x=M[m];if(!x||os.includes(d))continue;
+    const c=[];if(GS.all&&x.a)c.push({p:x.a[0],k:x.a[1],st:x.a[2],al:x.a[3],src:'Aviasales'});
+    if(x.n)c.push({p:x.n[0],k:x.n[1],st:0,al:x.n[2],src:'Aviasales'});if(x.r)c.push({p:x.r[0],k:x.r[1],st:0,al:'FR',src:'Ryanair'});
+    if(!c.length)continue;c.sort((p,q)=>p.p-q.p);const r={o,d,...c[0]},key=city(d)+'|'+(APS?.[d]?.cc||'');
+    if(!best[key]||r.p<best[key].p)best[key]=r}
+  const L=Object.values(best).sort((p,q)=>p.p-q.p),show=L.slice(0,gsXN);
+  const day=r=>`${m}-${String(r.k).padStart(2,'0')}`;
+  R.innerHTML=`<div class="card"><h3 style="margin-top:0">Wohin günstig ab ${esc(apLabel(os))}?</h3>
+    <p class="hint">Günstigster einfacher Flug pro Person je Ziel${GS.all?' (auch mit Umstieg)':' (nur Nonstop)'}. Quellen: Aviasales (Preise aus Suchen der letzten 48 Std.) und Ryanair. Antippen → Tagespreise ansehen.${EXP.age!=null?` Stand: im Mittel ${ageT(EXP.age)}`:''}</p>
+    <div class="gsmon">${ms.map(x=>`<button type="button" data-gxm="${x}" class="${x===m?'on':''}">${MNL[+x.slice(5)-1].slice(0,3)} ${x.slice(2,4)}</button>`).join('')}</div>
+    ${L.length?`<div class="gsl"><h3>${MNL[mm-1]} · ${L.length} Ziele</h3>${show.map(r=>`<div class="gsr" data-gx="${esc(r.o)}|${esc(r.d)}|${day(r)}">
+      <span class="gsa" style="background:${alCol(r.d)}">${esc(r.d)}</span>
+      <span class="t">${esc(city(r.d))}<small class="mini"> · ${esc(CNAME(APS?.[r.d]?.cc||''))}</small></span><span class="pr">${fP(r.p)}<small>${GS.pax>1?`${fP(r.p*GS.pax)} für ${GS.pax}`:'p. P.'}</small></span>
+      <span class="m">${r.st?`${r.st} Stopp${r.st>1?'s':''}`:'Nonstop'} · ${esc(al(r.al))} · am ${r.k}.${mm}. ab ${esc(r.o)}${r.src==='Ryanair'?'':` · ${r.src}`}</span></div>`).join('')}
+      ${L.length>show.length?`<button type="button" class="gsmore" data-gxn="1">Weitere ${L.length-show.length} Ziele anzeigen</button>`:''}</div>`
+      :`<div class="empty">Für ${MNL[mm-1]} sind noch keine Preise da – der Radar sammelt sie nach und nach (alle paar Stunden).</div>`}</div>`}
 const routeKnown=(os,ds)=>{for(let k=1;k<=330;k++)if(dayBest(os,ds,add(D.today,k)))return true;return false};
 function gsList(title,os,ds,day,pax){
   if(GS.all){const T=tripsFor(os,ds,day);
@@ -944,14 +997,19 @@ function gsList(title,os,ds,day,pax){
       const show=gsMore[key]?L:L.slice(0,10),ns=L.filter(t=>!t.st).map(t=>t.p);
       return {html:`<div class="gsl"><h3>${title} · alle Flüge</h3>${show.map(t=>tripRow(t,pax)).join('')}${L.length>show.length?`<button type="button" class="gsmore" data-gsmore="${esc(key)}">Weitere ${L.length-show.length} Verbindungen anzeigen</button>`:''}</div>`,
         min:Math.min(...L.map(t=>t.p)),nmin:ns.length?Math.min(...ns):null,list:L,live:1}}}
-  const L=dayFlights(os,ds,day);if(!L.length)return {html:`<div class="gsl"><h3>${title}</h3><div class="empty" style="padding:12px">${routeKnown(os,ds)?`Für ${fD(day)} kennt der Radar keinen Nonstop-Preis. Im Kalender (Datum antippen) siehst du die Tage mit Preis.`:'Für diese Strecke hat der Radar noch keine Preise.'}</div></div>`,min:null,list:L};
+  const L=dayFlights(os,ds,day),A=[];
+  if(GS.all)for(const o of os)for(const d of ds){const x=EXP?.any?.[`${o}-${d}`]?.[day];
+    if(x&&x[4]&&(!L.length||x[0]<Math.min(...L.map(f=>f.p))))A.push({o,d,day,p:x[0],dep:x[1],arr:'',ad:0,dur:x[5],st:x[4],lay:[],al:x[2]?[x[2]]:[],fn:x[3]?[x[3]]:[],an:x[2]?al(x[2]):'',src:'a',ageh:x[6]})}
+  if(A.length&&!L.length)return {html:`<div class="gsl"><h3>${title}</h3>${A.map(t=>tripRow(t,pax)).join('')}</div>`,min:Math.min(...A.map(t=>t.p)),nmin:null,list:A,av:1};
+  if(!L.length)return {html:`<div class="gsl"><h3>${title}</h3><div class="empty" style="padding:12px">${routeKnown(os,ds)?`Für ${fD(day)} kennt der Radar keinen ${GS.all?'':'Nonstop-'}Preis. Im Kalender (Datum antippen) siehst du die Tage mit Preis.`:'Für diese Strecke hat der Radar noch keine Tagespreise.'}${expHint(os,ds,day)}</div></div>`,min:null,list:L};
   const mn=Math.min(...L.filter(f=>f.dur).map(f=>f.dur));
   L.sort(gsTab==='cheap'?(x,y)=>x.p-y.p:(x,y)=>bestScore(x,mn)-bestScore(y,mn));
   const mn0=Math.min(...L.map(f=>f.p));
-  return {html:`<div class="gsl"><h3>${title}</h3>${L.map(f=>gsRow(f,pax,day)).join('')}</div>`,min:mn0,nmin:mn0,list:L}}
+  return {html:`<div class="gsl"><h3>${title}</h3>${A.map(t=>tripRow(t,pax)).join('')}${L.map(f=>gsRow(f,pax,day)).join('')}</div>`,min:Math.min(mn0,...A.map(t=>t.p)),nmin:mn0,list:[...A,...L],av:A.length?1:0}}
 function gsResults(){
   const {os,ds,a,b,rt,pax}=GS,R=$('#gsRes');
-  if(!os.length||!ds.length){R.innerHTML='<div class="card"><div class="empty">Start und Ziel wählen – Stadt oder Flughafen, z. B. „Hamburg (HAM)“ oder „London (alle)“.</div></div>';return}
+  if(!os.length||!ds.length){R.innerHTML='<div class="card"><div class="empty">Start und Ziel wählen – Stadt oder Flughafen, z. B. „Hamburg (HAM)“ oder „London (alle)“ – oder „Überall“ als Ziel.</div></div>';return}
+  if(ds[0]==='*')return gsExplore();
   const out=gsList(`Hinflug · ${fDL(a)} · ${esc(apLabel(os))} → ${esc(apLabel(ds))}`,os,ds,a,pax);
   const back=rt?gsList(`Rückflug · ${fDL(b)} · ${esc(apLabel(ds))} → ${esc(apLabel(os))}`,ds,os,b,pax):null;
   const known=[...out.list,...(back?back.list:[])].length>0, sum=out.min!=null&&(!rt||back.min!=null)?out.min+(rt?back.min:0):null;
@@ -961,7 +1019,7 @@ function gsResults(){
   const live=SAM()?`<button type="button" class="btn mbtn" data-gslive="1">Live bei Google prüfen${GS.all&&samAll()?' (alle Flüge)':''}</button>`:`<a class="btn ghost mbtn" style="text-decoration:none;display:inline-flex;align-items:center" href="${gLink(os,ds,a,pax,!GS.all)}" target="_blank" rel="noopener">Bei Google Flights ansehen ↗</a>`;
   const upd=SAM()&&SAMLATEST&&!vge(SAMV(),SAMLATEST)?`<div class="gsins"><span>🧩</span><span><b>Neue Version des Browser-Sammlers (${esc(SAMLATEST)})</b> – lädt jetzt auch alle Verbindungen mit Umstieg. <a href="flugradar-sammler.zip">Herunterladen</a>, entpacken, die Dateien in den bisherigen Ordner kopieren und unter chrome://extensions bei der Erweiterung auf „Neu laden“ tippen. Danach diese Seite neu laden.</span></div>`:'';
   const anyLive=out.live||back?.live;
-  const note=GS.all&&!anyLive?`<div class="gsnote">✈️ <b>Verbindungen mit Umstieg:</b> ${SAM()?(samAll()?'Tippe auf „Live bei Google prüfen (alle Flüge)“ – dann stehen hier alle Flüge wie bei Google.':'kommen mit der neuen Version des Browser-Sammlers (siehe oben).')
+  const note=GS.all&&!anyLive?`<div class="gsnote">✈️ <b>Verbindungen mit Umstieg:</b> ${out.av||back?.av?'Die günstigste laut Aviasales steht oben, falls billiger als nonstop. ':''}${SAM()?(samAll()?'Tippe auf „Live bei Google prüfen (alle Flüge)“ – dann stehen hier alle Flüge wie bei Google.':'kommen mit der neuen Version des Browser-Sammlers (siehe oben).')
     :`<a href="${gLink(os,ds,a,pax,false)}" target="_blank" rel="noopener">alle Flüge bei Google Flights ansehen ↗</a> – direkt hier geht das mit dem Browser-Sammler (Chrome am Computer).`} Der Radar selbst kennt nur Nonstop-Preise.</div>`:'';
   // Datumsraster ±3 Tage (nur Hin + zurück)
   let grid='';
@@ -976,19 +1034,20 @@ function gsResults(){
     ${sum!=null?`<div class="gssum"><b>${rt?'Hin + zurück':'Hinflug'}</b><span class="price">${fP(sum)} <span class="mini">p. P.${pax>1?` · ${fP(sum*pax)} für ${pax}`:''}</span></span></div>`:''}
     ${!known&&!routeKnown(os,ds)?`<p class="hint">Für diese Strecke hat der Radar noch keine Preise. ${SAM()?'Tippe auf „Live bei Google prüfen“ – die Preise landen danach auch im Radar.':'Mit dem Browser-Sammler (Chrome am Computer) holst du sie mit einem Tipp in den Radar.'}</p>`:''}
   </div>${grid}
-  <div class="card"><h3 style="margin-top:0">Preisgrafik</h3><p class="hint">Günstigster ${GS.all?'Preis (mit Umstieg nur, wo live geprüft)':'Nonstop-Preis'} pro Tag, nächste 4 Monate${rt?' (gestrichelt: Rückflug)':''}.</p><svg class="chart" id="gsChart" role="img" aria-label="Preisgrafik"></svg></div>`;
+  <div class="card"><h3 style="margin-top:0">Preisgrafik</h3><p class="hint">Günstigster ${GS.all?'Preis (auch mit Umstieg, soweit bekannt)':'Nonstop-Preis'} pro Tag, nächste 4 Monate${rt?' (gestrichelt: Rückflug)':''}.</p><svg class="chart" id="gsChart" role="img" aria-label="Preisgrafik"></svg></div>`;
   const ser=(x,y)=>{const pts=[];for(let k=1;k<=120;k++){const v=dayBest(x,y,add(D.today,k));if(v)pts.push([k,v.p])}return pts};
   const s1=ser(os,ds),s2=rt?ser(ds,os):[];
   lineChart($('#gsChart'),[...(s1.length?[{data:s1,c:'var(--sea2)'}]:[]),...(s2.length?[{data:s2,c:'var(--sun)',dash:1}]:[])],{xt:[[1,'morgen'],[60,'in 2 Mon.'],[120,'in 4 Mon.']],fy:v=>Math.round(v)+' €',empty:'Für diese Strecke gibt es noch keine Preise.'});
 }
 $('#gsForm').addEventListener('change',e=>{
-  if(e.target.id==='gsFrom'){const x=parseAps(e.target.value);if(x.length)GS.os=x}
+  if(e.target.id==='gsFrom'){const x=parseAps(e.target.value);if(x.length&&x[0]!=='*')GS.os=x}
   if(e.target.id==='gsTo'){const x=parseAps(e.target.value);if(x.length)GS.ds=x}
   if(e.target.id==='gsTrip'){GS.rt=e.target.value==='rt';if(GS.rt&&(!GS.b||GS.b<=GS.a))GS.b=add(GS.a,7)}
   if(e.target.id==='gsPax'){GS.pax=+e.target.value;store.set('pax',GS.pax)}
   if(e.target.id==='gsStops')GS.all=e.target.value==='all';
   renderSuche()});
-$('#gsSwap').addEventListener('click',()=>{[GS.os,GS.ds]=[GS.ds,GS.os];renderSuche()});
+$('#gsSwap').addEventListener('click',()=>{if(GS.ds[0]==='*')return;[GS.os,GS.ds]=[GS.ds,GS.os];renderSuche()});
+for(const id of ['#gsFrom','#gsTo']){$(id).addEventListener('input',e=>fillAps(e.target.value));$(id).addEventListener('focus',()=>fillAps(''))}
 $('#gsOut').addEventListener('click',()=>{gsPick=gsPick==='a'?null:'a';gsMon=null;renderSuche()});
 $('#gsRet').addEventListener('click',()=>{gsPick=gsPick==='b'?null:'b';gsMon=null;renderSuche()});
 $('#gsCal').addEventListener('click',e=>{const m=e.target.closest('[data-cm]'),dn=e.target.closest('[data-cdone]'),dy=e.target.closest('[data-d]');
@@ -1005,6 +1064,10 @@ $('#gsRes').addEventListener('click',e=>{
     const J=[{url:gLink(GS.os,GS.ds,GS.a,1,ns),label:`${apLabel(GS.os)} → ${apLabel(GS.ds)} ${fD(GS.a)}${tag}`}];
     if(GS.rt)J.push({url:gLink(GS.ds,GS.os,GS.b,1,ns),label:`${apLabel(GS.ds)} → ${apLabel(GS.os)} ${fD(GS.b)}${tag}`});samRun(J,!ns);return}
   const mo=e.target.closest('[data-gsmore]');if(mo){gsMore[mo.dataset.gsmore]=1;gsResults();return}
+  const xm=e.target.closest('[data-gxm]');if(xm){gsXM=xm.dataset.gxm;gsXN=40;gsResults();return}
+  if(e.target.closest('[data-gxn]')){gsXN=1e4;gsResults();return}
+  const gx=e.target.closest('[data-gx]');if(gx){const [o,d,day]=gx.dataset.gx.split('|');GS.ds=[d];if(!GS.os.includes(o))GS.os=[o];
+    GS.a=day>D.today?day:add(D.today,1);if(GS.rt&&(!GS.b||GS.b<=GS.a))GS.b=add(GS.a,7);gsXM=null;renderSuche();scrollTo({top:0,behavior:'smooth'});return}
   const r=e.target.closest('.gsr');if(r&&!e.target.closest('a'))r.classList.toggle('open')});
 // Live-Funde vom Browser-Sammler sofort übernehmen
 function gsLive(res){
