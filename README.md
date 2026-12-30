@@ -111,3 +111,17 @@ Der Reiter „Flugsuche“ (beliebige Strecken, „Überall“, alle Flüge mit 
 - Als Prognose-Merkmal getestet und verworfen: Auslastung des Abflugmonats (Rückblick-Test 0,329 → 0,307), zusätzlich Sitzangebot (0,262); Abwarten-Ersparnis jeweils schlechter.
 - Preisquellen getestet: Ignav (Playground ohne Anmeldung) liefert für HAM → LPA exakt Googles Flüge und Preise (gleiche Flugnummern, Preise, Flugzeugbezeichnungen, CO₂-Werte) – also Google-Daten, keine neue Quelle. Markt Spanien gleiche Preise, Markt UK nur in Pfund umgerechnet. Sabre, Travelport: nur mit Reisebüro-Vertrag. FlightLabs: kein Gratistarif (Test 7 Tage/50 Anfragen, danach ab 24,99 $/Monat), Herkunft der Preise nicht angegeben. OAG: 14 Tage Test, danach Preise erst nach Anmeldung.
 
+### Quellen-Vergleich (Stand 30.12.2026, eigene Tests)
+
+| Quelle | Daten | Zugang / Kosten | dauerhaft? | Bedingungen, Speicherung | Test | Ergebnis |
+|---|---|---|---|---|---|---|
+| Ryanair MCP (offiziell, services-api.ryanair.com/mcp-server) | laut Doku 11 Werkzeuge inkl. Preisen | ohne Schlüssel, gratis | Preis-Werkzeuge fehlen live | keine eigenen Bedingungen; Ryanair-Nutzungsbedingungen: nur privat, nicht kommerziell | live: nur 2 Werkzeuge (Flughäfen, Strecken), Preis-Werkzeuge „tool not found“ | Strecken ja: HAM → 7 Ziele, LPA → 30, reine Ryanair-Umstiege HAM→LPA nur über DUB, OPO, STN. Keine Preise |
+| Ryanair Preis-Schnittstelle (im Radar) | Tagesbestpreis je Strecke | ohne Schlüssel, gratis | inoffiziell, läuft stabil | wie oben | gegen ryanair.com, LPA→DUB 8.–12.1.: 3× gleich, 2× bis 1,7 % höher | bleibt |
+| KAYAK | Metasuche (Airlines + Portale), unabhängig von Google | nur Partner mit Firma/Website, Antrag | – | Preise und Limits erst nach Freigabe | kein Antrag (bräuchte Firma) | nein |
+| Cirium Sky | Flugpläne, Status, Verspätungen | befristeter Test, dann Vertrag | nein | FlightStats-Bedingungen: Zwischenspeichern höchstens 3 Tage | nicht getestet (nur Test, nicht dauerhaft) | nein |
+| AirLabs | Live-Flüge, Flugpläne, Verspätungen | Konto nötig; Gratis-Paket, sonst ab ~19 $ je 10.000 | Gratis-Paket | auf der Seite nicht angegeben | ohne Konto nicht testbar | offen |
+| Condor-Seite | Preiskalender | – | – | – | Kalender Jan. 2027 gegen Radar | live gleich wie Google (3.1.: 103,99 € = 104 €); Radar-Werte bis 18 h alt, Condor senkte am 30.12. Preise |
+| Eurowings-Seite | – | – | – | – | Suchmaske lud im Test nicht | kein Abgleich |
+
+GitHub-Suche: Die verbreiteten Projekte holen Google-Daten (fast-flights, Google-Flights-MCPs), nutzen dieselben Ryanair-Schnittstellen wie der Radar (2BAD/ryanair, Flyan, ryanair-mcp), lesen Wizz-Air- oder Kiwi-Seiten inoffiziell aus oder nutzen zwischengespeicherte Affiliate-Daten (whentofly). Keine neue dauerhafte Preisquelle.
+
