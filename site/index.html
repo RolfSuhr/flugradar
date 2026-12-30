@@ -86,7 +86,7 @@ section.view{display:none}section.view.on{display:block}
 .tag{background:light-dark(#efe6d6,#26384a);color:var(--ink);border-radius:6px;padding:1px 7px;font-size:12px;font-weight:600;white-space:nowrap;display:inline-block}
 .seg{display:inline-flex;background:light-dark(#ece4d6,#22333f);border-radius:10px;padding:3px;gap:3px}
 .seg button{border:0;background:none;padding:8px 12px;border-radius:8px;cursor:pointer;color:var(--ink);min-height:40px}
-.seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
+.seg button.on{background:light-dark(var(--card),#3d5d75);color:light-dark(var(--ink),#fff);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
 .btn{border:0;background:var(--sea2);color:#fff;border-radius:10px;padding:10px 16px;cursor:pointer;min-height:44px;font-weight:600}
 .btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
@@ -148,7 +148,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   <div class="card" id="watch"><h2>Meine Reisen</h2><p class="hint" id="watchHint">Gemerkte Suchen mit dem heutigen Bestpreis pro Person – gespeichert nur in diesem Browser.</p><div class="watch" id="watchList"></div></div>
   <div class="card">
     <div class="cal-head">
-      <div><h2>Preiskalender Direktflüge</h2><p class="hint" id="calHint">Günstigster Nonstop-Preis pro Person und Tag. Tippe einen Tag an für Details und Buchungs-Empfehlung.</p></div>
+      <div><h2 id="calH">Preiskalender Direktflüge</h2><p class="hint" id="calHint">Günstigster Nonstop-Preis für 1 Person, einfacher Flug. Tippe einen Tag an für Details und Buchungs-Empfehlung.</p></div>
       <div class="seg" id="calDir"><button data-v="out" class="on">Hinflug</button><button data-v="ret">Rückflug</button></div>
     </div>
     <div class="legend" id="calLegend"></div>
@@ -675,6 +675,7 @@ function quantiles(xs){const s=[...xs].sort((a,b)=>a-b);return [.15,.35,.65,.85]
 function renderStart(){
   const r=calDir==='out'?OUT():RET(), days=D.direct[r]||{};
   $$('#calDir button').forEach(b=>b.classList.toggle('on',b.dataset.v===calDir));
+  {const [a,b]=r.split('-');$('#calH').textContent=`Preiskalender ${calDir==='out'?'Hinflug':'Rückflug'}: ${city(a)} → ${city(b)}`}
   const ps=Object.values(days).map(v=>v[0]).filter(Boolean), q=ps.length?quantiles(ps):[0,0,0,0];
   const cls=p=>p==null?'na':p<=q[0]?'h0':p<=q[1]?'h1':p<=q[2]?'h2':p<=q[3]?'h3':'h4';
   $('#calLegend').innerHTML=`günstig <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> teuer · ${D.model?.low?.up_ok===false?'':'<b style="color:var(--buy)">▲</b> steigt eher · '}<b style="color:var(--good)">▼</b> wird binnen 30 Tagen eher noch günstiger (kräftig = Konfidenz hoch, blass = niedrig) · – kein Flug · ? noch offen · <span style="display:inline-flex;align-items:center;gap:4px"><i style="background:var(--sun);height:3px;width:16px"></i>Schulferien/Feiertag</span>`;
