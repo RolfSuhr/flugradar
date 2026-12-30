@@ -163,7 +163,7 @@ def main():
             D[r][day] = [p, age, fl[:6], adv, gi, src, kw + [max((e[k][0] for k in ("k", "kz") if e.get(k)), default=None)]
                          if any(kw) else None]
 
-    lern = _lernstand(store, today, dhist, wrec, btl, sum(len(e) for e, _ in wroh.values()))
+    lern = _lernstand(store, today, dhist, wrec, btl, [d for e, _ in wroh.values() for d in e])
     dia = diary.load(store)                       # Prognose-Tagebuch: heutigen Rat notieren, fällige Räte prüfen
     diary.note(dia, today, D)
     diary.check(dia, dhist, today)
@@ -323,8 +323,7 @@ def _lernstand(store, today, hist, wrec, btl, deps):
     k = today.strftime("%Y%m%d")
     J[today.isoformat()] = {"obs": sum(len(o) for m in hist.values() for o in m.values()),
                             "neu": sum(k in o for m in hist.values() for o in m.values()),
-                            "deps": deps,
-                            "wk": max((r["wk"] for r in wrec.values()), default=0), "bss": (btl or {}).get("bss"),
+                            "deps": len(deps), "wk": len({date.fromisoformat(d).isocalendar()[:2] for d in deps}), "bss": (btl or {}).get("bss"),
                             "ok": {r: [f"{b['lo']}–{b['hi']}" for b in w["bins"] if b["ok"]] for r, w in wrec.items()}}
     J = dict(sorted(J.items())[-800:])
     p.parent.mkdir(parents=True, exist_ok=True)
