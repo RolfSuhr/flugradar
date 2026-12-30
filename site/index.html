@@ -14,7 +14,7 @@
 :root{color-scheme:light dark;
 --sea:#0b3a57;--sea2:#11507a;--sand:light-dark(#f6efe3,#14202b);--card:light-dark(#fff,#1b2a37);--ink:light-dark(#13212d,#eef3f7);--mute:light-dark(#5a6b78,#9fb2c1);--line:light-dark(#e3dccf,#2b3d4c);
 --sun:#ff7a1a;--buy:#e8591a;--good:#1f7a8c;--watch:#c98a00;--wait:#6a5acd;
---h0:light-dark(#ffcf4d,#e0a91e);--h1:light-dark(#fde6a6,#8f7a3c);--h2:light-dark(#eef1f3,#3a4b59);--h3:light-dark(#a9cbe0,#2f6b91);--h4:light-dark(#2f6f99,#9cc8e6)}
+--h0:#15803d;--h1:light-dark(#63c05a,#5bb653);--h2:light-dark(#f7dc4a,#ecd444);--h3:light-dark(#f28a2b,#f08a2c);--h4:light-dark(#dc2f2f,#d92e2e);--h5:light-dark(#7e3fb8,#8a4fc4);--bar:light-dark(#a9cbe0,#2f6b91);--neutral:light-dark(#eef1f3,#3a4b59)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--sand);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:Outfit,system-ui,sans-serif;line-height:1.1;margin:0}
@@ -116,15 +116,16 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   .mon h3{font-size:16px;margin:0 0 6px}
   .dgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
   .dgrid .wd{font-size:11px;color:var(--mute);text-align:center}
-  .day{aspect-ratio:1/1.05;border:0;border-radius:7px;padding:2px 0 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;color:var(--ink);background:var(--h2);position:relative}
+  .day{aspect-ratio:1/1.05;border:0;border-radius:7px;padding:2px 0 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;color:var(--ink);background:var(--neutral);position:relative}
   .day small{font-size:10px;opacity:.75}.day b{font-size:12px;font-weight:600}
-  .day.h0{background:var(--h0);color:#1d1600}.day.h1{background:var(--h1)}.day.h3{background:var(--h3)}.day.h4{background:var(--h4);color:light-dark(#fff,#0b1d2a)}
+  .day.h0{background:var(--h0)}.day.h1{background:var(--h1)}.day.h2{background:var(--h2)}.day.h3{background:var(--h3)}.day.h4{background:var(--h4)}.day.h5{background:var(--h5)}
+  .day.h0,.day.h4,.day.h5{color:#fff}.day.h1,.day.h2,.day.h3{color:#10202b}
   .day.na{background:none;border:1px dashed var(--line)}.day.na b{opacity:.5}
   div.day.na{cursor:default}
-  .day.hol::after{content:"";position:absolute;left:18%;right:18%;bottom:3px;height:3px;border-radius:2px;background:var(--sun)}
-  .day.best{outline:2px solid var(--sun);outline-offset:-2px}
+  .day.hol::after{content:"";position:absolute;left:18%;right:18%;bottom:3px;height:3px;border-radius:2px;background:currentColor;opacity:.8}
+  .day.best{outline:2px solid light-dark(#10202b,#fff);outline-offset:-2px;box-shadow:inset 0 0 0 3px light-dark(#fff,#10202b)}
   .day i{position:absolute;top:2px;right:4px;font-style:normal;font-size:9px;line-height:1}
-  .day i.u{color:var(--buy)}.day i.d{color:var(--good)}.day.h4 i.u,.day.h4 i.d{color:#fff}
+  .day i.u,.day i.d{color:inherit}
   .day i.c0{opacity:.4}.day i.c1{opacity:.8}.day i.c2{font-size:11px;font-weight:800}
   .legend{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--mute);flex-wrap:wrap}
   .legend i{width:22px;height:12px;border-radius:3px;display:inline-block}
@@ -243,7 +244,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   .flt .al{font-weight:600}
   .nb{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}
   .nb button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:4px 0;font-size:12px;cursor:pointer;color:var(--ink);min-height:44px}
-  .nb button.cur{outline:2px solid var(--sea2)}.nb button.cheaper{background:var(--h0);color:#1d1600;border-color:transparent}
+  .nb button.cur{outline:2px solid var(--sea2)}.nb button.cheaper{background:var(--h0);color:#fff;border-color:transparent}
   .adv{border-radius:12px;padding:12px;margin:10px 0;background:light-dark(#f7f2ea,#22333f)}
   .adv p{margin:6px 0 0}
   svg.chart{width:100%;height:170px;display:block}
@@ -470,7 +471,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   .hub summary{display:grid;grid-template-columns:1fr auto;gap:2px 12px;cursor:pointer;list-style:none}
   .hub summary::-webkit-details-marker{display:none}
   .hub .more{display:grid;gap:6px;margin-top:8px;font-size:14px}
-  .bar{height:6px;border-radius:3px;background:var(--h3);margin-top:4px}
+  .bar{height:6px;border-radius:3px;background:var(--bar);margin-top:4px}
   </style>
   <div class="card">
     <h2>Zwischenstopps</h2>
@@ -671,14 +672,14 @@ addEventListener('click',async e=>{
 
 // ---------- Überblick ----------
 let calDir=store.get('calDir','out'), nMonths=6;
-function quantiles(xs){const s=[...xs].sort((a,b)=>a-b);return [.15,.35,.65,.85].map(q=>s[Math.floor(q*(s.length-1))])}
+function quantiles(xs,qs=[.15,.35,.6,.8,.95]){const s=[...xs].sort((a,b)=>a-b);return qs.map(q=>s[Math.floor(q*(s.length-1))])}
 function renderStart(){
   const r=calDir==='out'?OUT():RET(), days=D.direct[r]||{};
   $$('#calDir button').forEach(b=>b.classList.toggle('on',b.dataset.v===calDir));
   {const [a,b]=r.split('-');$('#calH').textContent=`Preiskalender ${calDir==='out'?'Hinflug':'Rückflug'}: ${city(a)} → ${city(b)}`}
-  const ps=Object.values(days).map(v=>v[0]).filter(Boolean), q=ps.length?quantiles(ps):[0,0,0,0];
-  const cls=p=>p==null?'na':p<=q[0]?'h0':p<=q[1]?'h1':p<=q[2]?'h2':p<=q[3]?'h3':'h4';
-  $('#calLegend').innerHTML=`günstig <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> teuer · ${D.model?.low?.up_ok===false?'':'<b style="color:var(--buy)">▲</b> steigt eher · '}<b style="color:var(--good)">▼</b> wird binnen 30 Tagen eher noch günstiger (kräftig = Konfidenz hoch, blass = niedrig) · – kein Flug · ? noch offen · <span style="display:inline-flex;align-items:center;gap:4px"><i style="background:var(--sun);height:3px;width:16px"></i>Schulferien/Feiertag</span>`;
+  const ps=Object.values(days).map(v=>v[0]).filter(Boolean), q=ps.length?quantiles(ps):[0,0,0,0,0];
+  const cls=p=>p==null?'na':p<=q[0]?'h0':p<=q[1]?'h1':p<=q[2]?'h2':p<=q[3]?'h3':p<=q[4]?'h4':'h5';
+  $('#calLegend').innerHTML=`günstig <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> teuer <i style="background:var(--h5)"></i> extrem teuer · ${D.model?.low?.up_ok===false?'':'<b>▲</b> steigt eher · '}<b>▼</b> wird binnen 30 Tagen eher noch günstiger (kräftig = Konfidenz hoch, blass = niedrig) · – kein Flug · ? noch offen · <span style="display:inline-flex;align-items:center;gap:4px"><i style="background:var(--ink);height:3px;width:16px;opacity:.8"></i>Schulferien/Feiertag</span>`;
   const t0=pd(D.today); let html='';
   // günstigster Tag je Monat markieren
   for(let m=0;m<nMonths;m++){
@@ -760,7 +761,7 @@ function fcBlock(fc){
   const u=Math.round(fc.up*100),d=Math.round(fc.down*100),f=Math.max(0,100-u-d);
   return `<div class="fc">${lw}${lw?confLine(fc.cf):''}
     <div class="mini" style="margin-top:8px">So ging es in ähnlichen Fällen in den nächsten ${D.model.h} Tagen weiter (nicht verlässlich vorhersagbar, nur zur Orientierung):</div>
-    <div class="fcbar" role="img" aria-label="teurer ${u} %, gleich ${f} %, günstiger ${d} %"><i style="width:${u}%;background:var(--buy)"></i><i style="width:${f}%;background:var(--h2)"></i><i style="width:${d}%;background:var(--good)"></i></div>
+    <div class="fcbar" role="img" aria-label="teurer ${u} %, gleich ${f} %, günstiger ${d} %"><i style="width:${u}%;background:var(--buy)"></i><i style="width:${f}%;background:var(--neutral)"></i><i style="width:${d}%;background:var(--good)"></i></div>
     <div class="row"><span><b style="color:var(--buy)">▲ teurer ${u} %</b></span><span>gleich ${f} %</span><span><b style="color:var(--good)">▼ günstiger ${d} %</b></span></div>
     <div class="mini">Basis: ${fc.deps} Abflugtage aus ${fc.months} Monaten, ${fc.n.toLocaleString('de-DE')} Verläufe</div></div>`;
 }
@@ -1559,7 +1560,7 @@ function renderInfo(){
   $('#ladders').innerHTML=Object.entries(M.ladder||{}).map(([r,ls])=>`<p class="mini" style="margin:8px 0 2px"><b>${r.replace('-',' → ')}</b></p>`+Object.entries(ls).filter(([,v])=>v.length>2).map(([a,v])=>`<div class="mini">${esc(al(a))}</div><div class="ladder">${v.slice(0,16).map(x=>`<span>${x} €</span>`).join('')}</div>`).join('')).join('');
   const dm=Object.entries(D.demand||{}).sort();
   if(dm.length){$('#demandCard').hidden=false;
-    const yrs=[...new Set(dm.map(([t])=>t.slice(0,4)))].slice(-3),cols=['var(--h3)','var(--good)','var(--buy)'];
+    const yrs=[...new Set(dm.map(([t])=>t.slice(0,4)))].slice(-3),cols=['var(--bar)','var(--good)','var(--buy)'];
     const series=yrs.map((y,i)=>({c:cols[i+3-yrs.length]||'var(--good)',w:i===yrs.length-1?3:2,data:dm.filter(([t,v])=>t.startsWith(y)&&v.dep).map(([t,v])=>[+t.slice(5,7),v.dep])}));
     lineChart($('#demandChart'),series,{fy:v=>Math.round(v/1000)+' Tsd.',xt:[[1,'Jan'],[4,'Apr'],[7,'Jul'],[10,'Okt'],[12,'Dez']]});
     $('#demandNote').innerHTML=yrs.map((y,i)=>`<b style="color:${series[i].c}">${y}</b>`).join(' · ')+' · Monate mit hoher Nachfrage (Nov.–März) sind früh ausgebucht.'}
