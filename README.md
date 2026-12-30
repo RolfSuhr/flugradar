@@ -125,3 +125,10 @@ Der Reiter „Flugsuche“ (beliebige Strecken, „Überall“, alle Flüge mit 
 
 GitHub-Suche: Die verbreiteten Projekte holen Google-Daten (fast-flights, Google-Flights-MCPs), nutzen dieselben Ryanair-Schnittstellen wie der Radar (2BAD/ryanair, Flyan, ryanair-mcp), lesen Wizz-Air- oder Kiwi-Seiten inoffiziell aus oder nutzen zwischengespeicherte Affiliate-Daten (whentofly). Keine neue dauerhafte Preisquelle.
 
+### Kiwi.com als unabhängige Vergleichsquelle (30.12.2026)
+
+- `radar/kiwi.py`: Preiskalender von Kiwi.com (Online-Reisebüro, unabhängig von Google) über die öffentliche Schnittstelle der Website, ohne Schlüssel. Vorher getestet: antwortet vom GitHub-Server (31 Tage je Abruf, unter 1 s).
+- Hamburg ⇄ Gran Canaria bis zum Ende des Horizonts: günstigster Nonstop-Preis (`k`) und günstigste Verbindung mit Umsteigen (`kz`), ohne „Versteckte-Stadt“- und Wegwerf-Tickets; alle 12 Std. (44 Abrufe, höchstens 1 je Sekunde). Bei 403/429 sechs Stunden Pause, keine Umgehung.
+- Kiwi-Preise sind Reisebüro-Preise (im Test meist 3–10 € über Condor bzw. Google), deshalb nur Vergleich: Tagesansicht „Zum Vergleich bei Kiwi.com“, Info-Seite unter „Woher die Preise kommen“. Hauptpreis, Prognose und Datenstand bleiben bei den Airline-Preisen.
+- Nicht eingebaut: Proxys gegen Googles Bot-Erkennung und Wizz Air (Bot-Schutz Kasada, Screen Scraping laut Bedingungen untersagt; Wizz-Flüge liefert Google schon mit).
+

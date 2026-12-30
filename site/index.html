@@ -539,6 +539,9 @@ function links(o,d,day,pax,fr){
 const SRC={a:'Aviasales-Suchen (Preise bis 2 Tage alt)',s:'Google-Preiskalender (über SerpApi)',b:'Google Flights (Browser-Sammler)'};
 const SRCS={a:'Aviasales, ',s:'Google-Kalender, ',b:'Google Flights, '};
 const srcNote=s=>SRC[s]?` · Quelle: ${SRC[s]}`:'';
+// Kiwi.com (Reisebüro, unabhängig von Google): [nonstop, mit Umsteigen, Stand] – nur Vergleich
+const kiwiLine=(k,p)=>{if(!k)return '';const [n,z,t]=k,cz=z&&(!n||z<n-5)&&(!p||z<p-5);
+  return `<p class="mini" style="margin-top:8px"><b>Zum Vergleich bei Kiwi.com</b> (Reisebüro, unabhängig von Google): ${n?`nonstop ${fP(n)}`:'kein Nonstop-Angebot'}${z?` · mit Umsteigen ab ${fP(z)}${cz?' – günstiger als nonstop, eigene Umsteigeverbindung':''}`:''}${t?` · Stand ${fTs(t)}`:''}. Kiwi-Preise enthalten meist ein paar Euro Aufschlag.</p>`};
 // ---------- Browser-Sammler (Chrome-Erweiterung meldet sich über data-sammler) ----------
 const SAM=()=>document.documentElement.dataset.sammler==='1';
 const SAMV=()=>document.documentElement.dataset.sammlerV||'0';         // ab 1.0.3 gesetzt
@@ -757,6 +760,7 @@ function legCard(r,day,pax,title){
       <p class="mini">${a?.yoy?`Vorjahr (gleicher Wochentag): damals bei gleichem Vorlauf ${fP(a.yoy.at)}, Tiefstpreis ${fP(a.yoy.low)}.`:`Vorjahresvergleich: ab ${MNL[pd(D.today).getMonth()]} ${pd(D.today).getFullYear()+1} – der Radar speichert seit Dezember 2026 jeden Preis.`} ${demandLine(day,r)}</p></div>
     ${fl.map(f=>`<div class="flt"><span class="al">${esc(al(f[1]))}</span><span class="mini">${esc(f[3]||'')}–${esc(f[4]||'')} · ${esc(f[2]||'')}</span><span class="price" style="font-size:17px">${fP(f[0])}</span></div>`).join('')}
     ${pax>1?`<div class="mini" style="margin-top:6px">${pax} Personen: ab ${fP(p*pax)} (falls genug Plätze zum Bestpreis)</div>`:''}`}
+    ${kiwiLine(v[6],p)}
     <div style="margin-top:12px"><b style="font-size:14px">Preisverlauf für diesen Tag</b><svg class="chart" role="img" aria-label="Preisverlauf"></svg></div>
     <div><b style="font-size:14px">Nachbartage</b><div class="nb">${nb}</div></div>
     ${links(o,d,day,pax,fl.some(f=>f[1]==='FR'))}
@@ -1325,6 +1329,7 @@ function renderInfo(){
     ['Google direkt vom Server (GitHub)','alles','bei jedem Radar-Lauf versucht',H.gok,src.outage_since?`<i class="dot r"></i>gesperrt seit ${fTs(src.outage_since).replace(/ \d\d:\d\d Uhr/,'')} – deshalb der Browser-Sammler`:'<i class="dot g"></i>liefert'],
     ['Aviasales','alle Strecken – Lückenfüller, oft ungenau','bei jedem Radar-Lauf',H.last_px?.a,tp?`<i class="dot g"></i>${tp.calls} Abrufe im letzten Lauf`:'–'],
     ['Ryanair','Ryanair-Flüge','1× täglich',ry?.ts,ry?`<i class="dot ${ry.ok?'g':'y'}"></i>${ry.ok}/${ry.calls} Abrufe ok`:'–'],
+    ['Kiwi.com (Reisebüro, unabhängig von Google)','Hamburg ⇄ Gran Canaria – nonstop und mit Umsteigen, nur zum Vergleich','alle 12 Std.',H.last_px?.k,H.kiwi?`<i class="dot ${H.kiwi.stopped?'y':'g'}"></i>${H.kiwi.stopped?`pausiert (${esc(H.kiwi.stopped)})`:`${H.kiwi.calls} Abrufe, ${H.kiwi.days.toLocaleString('de-DE')} Tagespreise`}`:'–'],
     ['Radar-Läufe (GitHub)','rechnet alles neu, baut diese Seite','geplant alle 4 Std. – GitHub lässt manche ausfallen',H.last,`<i class="dot ${H.runs24?'g':'y'}"></i>${H.runs24||0} Läufe in 24 Std.`]];
   $('#dsSrc').innerHTML=rows.map(([a,b,c,t,z])=>`<div><b>${a}</b><div class="mini">liefert: ${b} · ${c}</div><div>zuletzt: ${t?`${fTs(t)} (${fAgo(t)})`:'–'} · ${z}</div></div>`).join('');
 }

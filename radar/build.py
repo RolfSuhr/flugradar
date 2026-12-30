@@ -133,7 +133,10 @@ def main():
                                      predict.flow(r == f"{C.HOME}-{C.DEST}", day, sh))
                 adv["next"] = _next_step(lad[r], fl)
                 adv["yoy"] = _yoy(dhist[r], d0, today)
-            D[r][day] = [p, age, fl[:6], adv, gi, src]
+            e = st.px.get(f"{r}|{day}") or {}
+            kw = [((e.get(k) or [None, None])[1] or [[None]])[0][0] for k in ("k", "kz")]
+            D[r][day] = [p, age, fl[:6], adv, gi, src, kw + [max((e[k][0] for k in ("k", "kz") if e.get(k)), default=None)]
+                         if any(kw) else None]
 
     dia = diary.load(store)                       # Prognose-Tagebuch: heutigen Rat notieren, fällige Räte prüfen
     diary.note(dia, today, D)
@@ -158,7 +161,7 @@ def main():
     GR, sdone = plan.groups(hubs, sub), st.flags.get("serp", {}).get("done", {})
     last_px = {}
     for e in st.px.values():                                  # letzte neue Daten je Quelle
-        for k in ("g", "s", "b", "a", "r"):
+        for k in ("g", "s", "b", "a", "r", "k"):
             if (x := e.get(k)) and x[0] > last_px.get(k, ""):
                 last_px[k] = x[0]
     core = {
@@ -295,6 +298,7 @@ def _health(runs, D, legs, now):
         "ryanair": next(({**r["ryanair"], "ts": r["ts"]} for r in reversed(runs) if r.get("ryanair")), None),
         "tp": next(({**r["tp"], "ts": r["ts"]} for r in reversed(runs) if (r.get("tp") or {}).get("calls")), None),
         "serp": next(({**r["serp"], "ts": r["ts"]} for r in reversed(runs) if "left" in (r.get("serp") or {})), None),
+        "kiwi": next(({**r["kiwi"], "ts": r["ts"]} for r in reversed(runs) if "calls" in (r.get("kiwi") or {})), None),
         "serpDay": sum((r.get("serp") or {}).get("calls", 0) for r in day_runs),
         "inbox": next(({**r["inbox"], "ts": r["ts"]} for r in reversed(runs)
                        if any((r.get("inbox") or {}).get(k) for k in ("cal", "fl", "pg"))), None),
