@@ -440,6 +440,9 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
     <h3 style="margin-top:14px">Konfidenz der Pfeile</h3>
     <p class="mini">Jede Aussage „wird noch günstiger“ bekommt eine Konfidenz aus dem Rückblick-Test: Wie oft wurde es bei Vorhersagen mit mindestens dieser Wahrscheinlichkeit wirklich noch günstiger? Hoch heißt: mindestens 65 % Treffer und deutlich besser als ohne Modell.</p>
     <div id="confTable"></div>
+    <h3 style="margin-top:14px">Prognose-Tagebuch: was der Rat später wirklich gebracht hat</h3>
+    <p class="mini">Der Rückblick-Test oben ist nachgestellt. Hier steht der echte Rat von damals: Der Radar notiert je Abflugtag, was die Seite geraten hat, und prüft nach 30 Tagen (oder beim Abflug) an den tatsächlich beobachteten Preisen, ob es stimmte. „Abwarten“ stimmt, wenn der Preis danach um mehr als 3 % fiel – „buchen“, wenn nicht.</p>
+    <div id="diary"></div>
     <h3 style="margin-top:14px">Preisstufen der Airlines</h3>
     <p class="mini">Airlines verkaufen in festen Tarifstufen. Ist die günstigste Stufe weg, springt der Preis auf die nächste. Diese Stufen hat der Radar bisher gesehen (Hamburg → Gran Canaria / zurück):</p>
     <div id="ladders"></div>
@@ -1275,6 +1278,10 @@ function renderInfo(){
   const cal=Lw?.cal,LB=['unter 20 %','20–40 %','40–60 %','60–80 %','über 80 %'];
   const tot=cal?cal.reduce((x,r)=>x+r[0],0):0,cbase=cal?cal.reduce((x,r)=>x+r[1],0)/(tot||1):0;
   $('#confTable').innerHTML=cal&&tot?`<table class="ct"><tr><th>Vorhergesagt: noch günstiger</th><th>Testfälle</th><th>wurde wirklich günstiger</th></tr>${cal.map((r,i)=>r[0]?`<tr><td>${LB[i]}</td><td>${r[0].toLocaleString('de-DE')}</td><td><b>${Math.round(r[1]/r[0]*100)} %</b></td></tr>`:'').join('')}</table><p class="mini">Ohne Modell (Grundrate im Test): ${Math.round(cbase*100)} %. Je höher die vorhergesagte Wahrscheinlichkeit, desto öfter wurde es wirklich günstiger – so soll es sein.</p>`:'<p class="mini">Noch kein Rückblick-Test möglich.</p>';
+  const Dy=M.diary,dr=(t,x,ok)=>x[0]>=10?`<tr><td>${t}</td><td>${x[0].toLocaleString('de-DE')}</td><td><b>${Math.round(x[1]/x[0]*100)} %</b> ${ok}</td><td>${x[2]==null?'–':`${x[2]<0?'−':'+'}${Math.abs(Math.round(x[2]*100))} %`}</td></tr>`:`<tr><td>${t}</td><td>${x[0]}</td><td colspan="2" class="mini">noch zu wenig ausgewertet</td></tr>`;
+  $('#diary').innerHTML=!Dy?'':(Dy.wait[0]+Dy.buy[0]?`<table class="ct"><tr><th>Rat</th><th>ausgewertet</th><th>lag richtig</th><th title="tiefster beobachteter Preis im Fenster, verglichen mit dem Preis am Tag des Rats">Tief danach</th></tr>${dr('Abwarten / beobachten',Dy.wait,'wurde günstiger')}${dr('Jetzt buchen / guter Zeitpunkt',Dy.buy,'wurde nicht günstiger')}</table>`+
+    (Dy.cal.some(c=>c[0]>=10)?`<p class="mini">Wahrscheinlichkeit „noch günstiger“ und was danach passierte: ${Dy.cal.map((c,i)=>c[0]>=10?`${LB[i]} → ${Math.round(c[1]/c[0]*100)} % (${c[0]})`:'').filter(Boolean).join(' · ')}.</p>`:''):'')+
+    `<p class="mini">Notiert seit ${Dy.since?fDL(Dy.since):'–'} · ${Dy.open.toLocaleString('de-DE')} Ratschläge warten noch auf ihr Ergebnis${Dy.next&&!(Dy.wait[0]+Dy.buy[0])?` – die ersten sind ab ${fDL(Dy.next)} fertig`:''}.</p>`;
   $('#ladders').innerHTML=Object.entries(M.ladder||{}).map(([r,ls])=>`<p class="mini" style="margin:8px 0 2px"><b>${r.replace('-',' → ')}</b></p>`+Object.entries(ls).filter(([,v])=>v.length>2).map(([a,v])=>`<div class="mini">${esc(al(a))}</div><div class="ladder">${v.slice(0,16).map(x=>`<span>${x} €</span>`).join('')}</div>`).join('')).join('');
   const dm=Object.entries(D.demand||{}).sort();
   if(dm.length){$('#demandCard').hidden=false;

@@ -98,3 +98,9 @@ Der Reiter „Flugsuche“ (beliebige Strecken, „Überall“, alle Flüge mit 
 - Reihenfolge streng wie beim Sammler: 1 Hamburg ⇄ Gran Canaria, 2 Zwischenstopps + Multistopp (immer dabei, nicht nur im großen Tarif), 3 Last Minute. Tage, die der Sammler gerade frisch geholt hat, zählen als geprüft.
 - SerpApi läuft auch weiter, wenn Google direkt wieder liefern sollte.
 
+### Prognose-Tagebuch (30.12.2026)
+
+- `radar/diary.py`: Der Radar notiert je Abflugtag Hamburg ⇄ Gran Canaria, was die Seite rät (neu, wenn sich der Rat ändert oder alle 7 Tage), und prüft nach 30 Tagen bzw. beim Abflug an den echten Preisen, ob es stimmte. Speicher: `meta/diary.json.gz` im Daten-Zweig.
+- Info-Seite: Tabelle „was der Rat später wirklich gebracht hat“ (Abwarten → wurde günstiger? · Buchen → wurde nicht günstiger?) und Trefferquote je Wahrscheinlichkeitsklasse. Erst ab 10 ausgewerteten Fällen je Zeile.
+- Getestet und verworfen: Wochentag des Abflugs als Merkmal (Rückblick-Test 0,329 → 0,328 bzw. 0,313, Abwarten-Ersparnis schlechter).
+

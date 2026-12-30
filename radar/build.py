@@ -3,7 +3,7 @@ import argparse, csv, gzip, json, shutil, statistics
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from . import stays, config as C, eurostat, ground, holidays, plan, predict, routes
+from . import stays, config as C, diary, eurostat, ground, holidays, plan, predict, routes
 from .store import State, read_runs
 
 AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
@@ -135,6 +135,11 @@ def main():
                 adv["yoy"] = _yoy(dhist[r], d0, today)
             D[r][day] = [p, age, fl[:6], adv, gi, src]
 
+    dia = diary.load(store)                       # Prognose-Tagebuch: heutigen Rat notieren, fällige Räte prüfen
+    diary.note(dia, today, D)
+    diary.check(dia, dhist, today)
+    diary.save(store, dia)
+
     # Zwischenstopp-Strecken (nur das Nötigste)
     legs = {r: {day: [v[0], v[1], [x[:6] for x in v[2][:4]], v[3]] for day, v in days.items()}   # bis 4 Flüge mit Dauer (Flugsuche)
             for r, days in cur.items() if r not in direct}
@@ -172,6 +177,7 @@ def main():
         "model": {"backtest": bt, "cases": (tab.get(()) or [0])[0], "h": predict.H,
                   "low": {**(btl or {}), "n_train": (lowm or {}).get("n"), "deps": (lowm or {}).get("deps"),
                           "base_train": (lowm or {}).get("base"), "p_wait": predict.P_WAIT, "p_buy": predict.P_BUY, "up_ok": up_ok},
+                  "diary": diary.summary(dia),
                   "lm": lms, "flow": predict.flow_tips(D, f"{C.HOME}-{C.DEST}", f"{C.DEST}-{C.HOME}", sh, today),
                   "ladder": {r: {al: sorted(int(k) for k, n in v.items() if n >= 2)
                                  for al, v in lad[r].items()} for r in direct}},
