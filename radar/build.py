@@ -3,7 +3,7 @@ import argparse, csv, gzip, json, shutil, statistics
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from . import stays, config as C, diary, eurostat, ground, holidays, plan, predict, routes
+from . import stays, config as C, diary, eurostat, ground, holidays, plan, predict, routes, kiwi
 from .store import State, read_runs
 
 AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
@@ -22,7 +22,7 @@ AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
 KIWI_AFTER = 3        # Tage: erst wenn alle anderen Quellen älter sind, zählt der Kiwi-Preis
 
 
-def _merged(e, now=None):
+def _merged(e, now=None, after=KIWI_AFTER):
     """Neueste Quelle je Strecke+Tag – Google (g), Aviasales (a), Google-Kalender über SerpApi (s),
     Browser-Sammler (b) – plus neuere Ryanair-Tagespreise → (flüge, zeitstempel, quelle).
     Kalenderpreise ohne Flugdetails übernehmen Airline/Zeiten aus einer anderen Quelle mit gleichem Preis."""
@@ -46,10 +46,10 @@ def _merged(e, now=None):
             fl.append([p, "FR", fn or "FR", dep, arr, 0, "Ryanair"])
     ts = max(t for t in (tg, r[0] if r else None) if t) if (tg or r) else None
     k = e.get("k")
-    if now and k and k[1] and (tg is None or (k[0] > tg and _age_h(tg, now) > KIWI_AFTER * 24)):
+    if now and k and k[1] and (tg is None or (k[0] > tg and _age_h(tg, now) > after * 24)):
         p = k[1][0][0]                                         # Lückenfüller Kiwi: Flugdetails vom alten Fund, wenn der Preis passt
         m = min((f for f in fl if f[1] and abs(f[0] - p) <= max(8, 0.1 * p)), key=lambda f: abs(f[0] - p), default=None)
-        fr = [x for x in fl if x[1] == "FR" and r and r[1] and _age_h(r[0], now) <= KIWI_AFTER * 24]
+        fr = [x for x in fl if x[1] == "FR" and r and r[1] and _age_h(r[0], now) <= after * 24]
         if fr and fr[0][0] <= p + 2:
             fl, src = fr, "g"
         else:
@@ -98,11 +98,13 @@ def main():
 
     # Aktuelle Preise je Strecke und Tag
     cur, names = {}, {}
+    lmp, lm_end = kiwi.lm_pairs(), (today + timedelta(days=C.H_LM)).isoformat()
     for key, e in st.px.items():
         route, day = key.split("|")
         if day <= today.isoformat():
             continue
-        fl, ts, src = _merged(e, None if route in direct else now)   # Direktstrecke: Kiwi nur als Vergleich
+        lm = tuple(route.split("-")) in lmp and day <= lm_end          # Last Minute: Kiwi schon nach 1 Tag
+        fl, ts, src = _merged(e, None if route in direct else now, 1 if lm else KIWI_AFTER)   # Direktstrecke: Kiwi nur als Vergleich
         if ts is None:
             continue
         for x in fl:

@@ -100,8 +100,13 @@ LEG_IV = (2, 3, 7, 7, 7, 7)      # Abstand in Tagen je 31-Tage-Fenster (nah öft
 LEG_RUN, LEG_DAY = 500, 2400     # Obergrenze je Lauf (~12 Min.) und je Tag (nur beim ersten Füllen nötig, danach ~510/Tag)
 
 
+def lm_pairs():
+    """Last Minute ab anderen Flughäfen: täglich das nächste 31-Tage-Fenster (2 Abrufe je Flughafen)."""
+    return {p for a in C.LM if a != C.HOME for p in ((C.DEST, a), (a, C.DEST))}
+
+
 def legs(st, need, ts, today, stats):
-    """Nonstop-Preise der Zwischenstopp-Teilstrecken; erst nie geholte/nahe Fenster. F.done[strecke][monatsfenster] = Zeitpunkt."""
+    """Nonstop-Preise der Zwischenstopp-Teilstrecken und Last Minute; erst nie geholte/nahe Fenster. F.done[strecke][monatsfenster] = Zeitpunkt."""
     F = st.flags.setdefault("kiwi_legs", {})
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     age = lambda t: (now - datetime.strptime(t, "%Y-%m-%dT%H:%MZ")).total_seconds()
@@ -111,13 +116,16 @@ def legs(st, need, ts, today, stats):
     if (F.get("used") or {}).get("day") != today.isoformat():
         F["used"] = {"day": today.isoformat(), "n": 0}
     done, H = F.setdefault("done", {}), max(C.H_RET, C.H_OUT, C.H_HOP)
-    todo = []
-    for o, d in need:
+    todo, need, LM = [], set(need), lm_pairs()
+    for o, d in sorted(need | LM):
         if {o, d} == {C.HOME, C.DEST}:
             continue
         for i, lo in enumerate(range(1, H + 1, WIN)):
+            lm = i == 0 and (o, d) in LM
+            if (o, d) not in need and not lm:
+                break
             t = (done.get(f"{o}-{d}") or {}).get(str(i))
-            od = age(t) / 86400 / LEG_IV[min(i, 5)] if t else 99
+            od = age(t) / 86400 / (0.9 if lm else LEG_IV[min(i, 5)]) if t else 99
             if od >= 1:
                 todo.append((0 if i < 2 else 1, -od, i, o, d, lo, min(lo + WIN - 1, H)))
     todo.sort()

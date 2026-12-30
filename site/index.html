@@ -465,7 +465,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
     <p id="dsHead"></p>
     <h3 class="dsh">Wie aktuell sind die Preise?</h3>
     <div class="tscroll"><table class="ct ds" id="dsFresh"></table></div>
-    <p class="mini">Gezählt wird jede Google-Suche je Abflugtag, bei Zwischenstopps auch Kiwi.com (Preise dort mit „ca.“) – auch „an diesem Tag kein Nonstop-Flug“ zählt als geprüft. Aviasales zählt hier nicht mit (oft ungenau).</p>
+    <p class="mini">Gezählt wird jede Google-Suche je Abflugtag, bei Zwischenstopps und Last Minute auch Kiwi.com (Preise dort mit „ca.“) – auch „an diesem Tag kein Nonstop-Flug“ zählt als geprüft. Aviasales zählt hier nicht mit (oft ungenau).</p>
     <h3 class="dsh">Reihenfolge beim Nachladen</h3>
     <ol class="mini dsol"><li><b>Hamburg ⇄ Gran Canaria direkt</b> – alle Tage bis 11 Monate voraus</li><li><b>Zwischenstopps und Multistopp</b> – Hamburg/Lübeck ⇄ Stopp-Stadt ⇄ Gran Canaria, Zweitziele</li><li><b>Der Rest</b> – Last Minute ab den anderen Flughäfen</li></ol>
     <p class="mini">So arbeitet der Browser-Sammler seine Liste ab (1× täglich, bis 300 Google-Seiten). Erst wenn alles aus 1 aktuell ist, kommt 2 dran, dann 3.</p>
@@ -1329,7 +1329,7 @@ function renderInfo(){
     ['Google direkt vom Server (GitHub)','alles','bei jedem Radar-Lauf versucht',H.gok,src.outage_since?`<i class="dot r"></i>gesperrt seit ${fTs(src.outage_since).replace(/ \d\d:\d\d Uhr/,'')} – deshalb der Browser-Sammler`:'<i class="dot g"></i>liefert'],
     ['Aviasales','alle Strecken – Lückenfüller, oft ungenau','bei jedem Radar-Lauf',H.last_px?.a,tp?`<i class="dot g"></i>${tp.calls} Abrufe im letzten Lauf`:'–'],
     ['Ryanair','Ryanair-Flüge','1× täglich',ry?.ts,ry?`<i class="dot ${ry.ok?'g':'y'}"></i>${ry.ok}/${ry.calls} Abrufe ok`:'–'],
-    ['Kiwi.com (Reisebüro, unabhängig von Google)','Hamburg ⇄ Gran Canaria – zum Vergleich; Zwischenstopps als Lückenfüller, wo Google fehlt oder älter als 3 Tage ist','alle 12 Std. bzw. alle 2–7 Tage',H.last_px?.k,H.kiwi?`<i class="dot ${H.kiwi.stopped?'y':'g'}"></i>${H.kiwi.stopped?`pausiert (${esc(H.kiwi.stopped)})`:`${H.kiwi.calls} Abrufe, ${H.kiwi.days.toLocaleString('de-DE')} Tagespreise`}`:'–'],
+    ['Kiwi.com (Reisebüro, unabhängig von Google)','Hamburg ⇄ Gran Canaria – zum Vergleich; Zwischenstopps als Lückenfüller, wo Google fehlt oder älter als 3 Tage ist (Last Minute: 1 Tag)','alle 12 Std. bzw. alle 2–7 Tage',H.last_px?.k,H.kiwi?`<i class="dot ${H.kiwi.stopped?'y':'g'}"></i>${H.kiwi.stopped?`pausiert (${esc(H.kiwi.stopped)})`:`${H.kiwi.calls} Abrufe, ${H.kiwi.days.toLocaleString('de-DE')} Tagespreise`}`:'–'],
     ['Radar-Läufe (GitHub)','rechnet alles neu, baut diese Seite','geplant alle 4 Std. – GitHub lässt manche ausfallen',H.last,`<i class="dot ${H.runs24?'g':'y'}"></i>${H.runs24||0} Läufe in 24 Std.`]];
   $('#dsSrc').innerHTML=rows.map(([a,b,c,t,z])=>`<div><b>${a}</b><div class="mini">liefert: ${b} · ${c}</div><div>zuletzt: ${t?`${fTs(t)} (${fAgo(t)})`:'–'} · ${z}</div></div>`).join('');
 }
