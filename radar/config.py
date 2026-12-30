@@ -26,18 +26,17 @@ FRESH = {
     "lm": [(7, 0.15), (21, 0.5)],      # Last Minute: nächste 7 Tage bei jedem Lauf, bis 21 Tage zweimal täglich
 }
 WEIGHT = {"direct": 3.0, "ret": 1.0, "out": 1.0, "hop": 1.0, "lm": 2.0}
-# Browser-Sammler (Chrome-Erweiterung, lädt Google-Suchseiten ohne Tab): Wunsch-Aktualität in Tagen,
-# Reihenfolge der Auftragsliste: zuerst Zwischenstopps Hamburg/Lübeck ⇄ Gran Canaria, der Rest mit jedem 10. Platz
+# Browser-Sammler (Chrome-Erweiterung, lädt Google-Suchseiten ohne Tab, 1× täglich): Wunsch-Aktualität in Tagen.
+# Reihenfolge der Auftragsliste: 1 Hamburg ⇄ Gran Canaria direkt · 2 Zwischenstopps + Multistopp · 3 Rest (Last Minute)
 SAM_FRESH = {
+    "direct": [(45, 1), (120, 3), (999, 7)],
     "out": [(30, 3), (60, 5), (999, 10)],
     "ret": [(30, 3), (60, 5), (999, 10)],
+    "hop": [(30, 3), (60, 5), (999, 10)],
     "lm": [(7, 0.5), (21, 1)],
-    "direct": [(60, 2), (999, 7)],
-    "hop": [(60, 7), (999, 14)],
 }
-SAM_H = {"direct": 120}         # Direktflüge holt SerpApi ohnehin; der Sammler nur die nächsten 4 Monate
-SAM_REST_W = {"lm": 2.0, "direct": 1.0, "hop": 0.5}
-SAM_LIST = 1500                 # Einträge in data/sammler_jobs.json
+SAM_PRIO = {"direct": 1, "out": 2, "ret": 2, "hop": 2, "lm": 3}
+SAM_LIST = 2000                 # Einträge in data/sammler_jobs.json
 MIN_SHARE = 0.15         # jede Art mit fälligen Abfragen bekommt mind. 15 % eines Laufs (keine verhungert)
 
 NIGHTS = (2, 5)           # Nächte am Zwischenstopp

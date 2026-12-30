@@ -89,12 +89,12 @@ Mehr Strecken automatisch tagesaktuell: Der SerpApi-Planer richtet sich nach dem
 - Der „Abwarten“-Rat wurde getrennt nach Ferienstrom geprüft und hilft in allen drei Gruppen (gegen den Strom −7,7 %, ohne Ferien −3,6 %, mit dem Strom −7,9 % gegenüber sofortiger Buchung).
 - Mit installiertem Sammler holt ein Knopf im Last-Minute-Reiter die Google-Preise aller 12 Last-Minute-Strecken für die nächsten 3 Wochen.
 
-### Browser-Sammler 1.1: ohne Tabs, automatisch (30.12.2026)
+### Browser-Sammler 1.1: ohne Tabs, 1× täglich, feste Reihenfolge (30.12.2026)
 
-- Die Erweiterung lädt Google-Flights-Suchseiten direkt (wie die fli-Bibliothek: die Flüge stehen in der Seite, `ds:1`), **ohne Tabs oder Fenster**. Eine Seite dauert gut eine halbe Sekunde, drei laufen gleichzeitig; gelesen wird nur bis zu den Flugdaten (rund 240 KB je Seite).
-- **Automatik:** alle 3 Stunden (einstellbar: 3 h, 6 h, aus), solange Chrome läuft, je Lauf bis 100 Seiten (≈ 25 MB). Die Auftragsliste `data/sammler_jobs.json` schreibt der Radar bei jedem Bau: **zuerst Zwischenstopps Hamburg/Lübeck ⇄ Gran Canaria** (nahe Tage vor fernen, Wunsch-Aktualität 3/5/10 Tage), jeder 10. Platz für Last Minute, Direktflüge und Zweitziele.
-- Eine Suche deckt bis zu 7 Flughäfen ab (z. B. Hamburg → 7 Stopp-Städte); Strecken ohne Flug in der Liste gelten als „kein Nonstop-Flug an diesem Tag“. Die Lieferung (`pg`) übernimmt die Inbox als Quelle `g` (wie Googles Suchseite), für Hamburg ⇄ Gran Canaria auch in Preisverlauf und Preisstufen.
-- Die Knöpfe auf der Seite (Last Minute, Zwischenstopps „Top 6“, Flugsuche „Live bei Google prüfen“, „Zeitraum mit Google aktualisieren“) nutzen denselben Weg – ohne Tabs; Last Minute braucht 42 Suchen (≈ 20 s).
+- Die Erweiterung lädt Google-Flights-Suchseiten direkt (wie die fli-Bibliothek: die Flüge stehen in der Seite, `ds:1`), **ohne Tabs oder Fenster**. Eine Seite dauert knapp eine Sekunde (rund 240 KB).
+- **Automatik 1× täglich** (einstellbar: 1×/2× täglich, alle 6 Std., aus), solange Chrome läuft; war Chrome zur geplanten Zeit zu, läuft sie beim nächsten Start – aber nie öfter als eingestellt. Je Lauf bis 300 Seiten (≈ 70 MB, 4–5 Minuten, 2 Seiten gleichzeitig).
+- **Reihenfolge** (Auftragsliste `data/sammler_jobs.json`, schreibt der Radar bei jedem Bau): **1 Hamburg ⇄ Gran Canaria direkt** (bis 11 Monate, Wunsch-Aktualität 1/3/7 Tage) · **2 Zwischenstopps + Multistopp** (3/5/10 Tage) · **3 Rest** (Last Minute). Streng: 2 erst, wenn in 1 nichts mehr fällig ist. Von SerpApi geprüfte Tage zählen als erledigt.
+- Eine Suche deckt bis zu 7 Flughäfen ab; Strecken ohne Flug in der Liste gelten als „kein Nonstop-Flug an diesem Tag“. Die Lieferung (`pg`) übernimmt die Inbox als Quelle `g`, für Hamburg ⇄ Gran Canaria auch in Preisverlauf und Preisstufen.
+- Die Knöpfe auf der Seite (Last Minute, Zwischenstopps „Top 6“, Flugsuche „Live bei Google prüfen“, „Zeitraum mit Google aktualisieren“) nutzen denselben Weg; Last Minute braucht 42 Suchen (≈ 20 s).
 - Leitet Google um (Cookie-Zustimmung, Roboter-Prüfung) oder bremst, hört der Lauf auf und pausiert 1–3 Stunden. Nichts davon wird umgangen.
-- Ältere Versionen (bis 1.0.4) öffnen weiter Tabs; die Seite erkennt die Version und schickt passende Aufträge.
-
+- **Datenstand** (Startseite oben + „So funktioniert's“): je Bereich, wie viel Prozent der Suchen×Tage höchstens 1 Tag / 1 Woche / 2 Wochen alt sind, und je Quelle, wann sie zuletzt geliefert hat (Ortszeit).

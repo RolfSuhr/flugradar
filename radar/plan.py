@@ -84,8 +84,9 @@ def queue(G, px, today, now, budget):
     return [x[3] for x in sel], sum(1 for x in items if x[0])
 
 
-def _gage(px, o, d, day, now):
-    """Alter der neuesten Google-Daten (Suchseite g – auch „kein Flug“ –, Kalender s/b); das älteste Paar zählt."""
+def _gage(px, o, d, day, now, sdone=None):
+    """Alter der neuesten Google-Daten: Suchseite g (auch „kein Flug“), Kalender s/b, von SerpApi geprüfte Tage.
+    Das älteste Paar der Suche zählt; nie geprüft = ∞."""
     worst = 0.0
     for a in o:
         for b in d:
@@ -93,6 +94,8 @@ def _gage(px, o, d, day, now):
                 continue
             e = px.get(f"{a}-{b}|{day}", {})
             ts = [x[0] for k in ("g", "s", "b") if (x := e.get(k)) and (k == "g" or x[1])]
+            if sdone and (t := (sdone.get(f"{a}-{b}") or {}).get(day)):
+                ts.append(t)
             if not ts:
                 return math.inf
             worst = max(worst, (now - datetime.strptime(max(ts), "%Y-%m-%dT%H:%MZ")).total_seconds() / 86400)
@@ -106,29 +109,35 @@ def _sam_iv(kind, lead):
     return C.SAM_FRESH[kind][-1][1]
 
 
-def sam_jobs(G, px, today, now, limit=C.SAM_LIST):
-    """Auftragsliste für den Browser-Sammler → [[art, "von,…", "nach,…", tag, intervall_h]].
-    Zwischenstopps (Hin- und Rückweg über eine Stadt) zuerst, nahe Tage vor fernen; jeder 10. Platz für den Rest."""
-    zw, rest = [], []
+def sam_jobs(G, px, today, now, sdone=None, limit=C.SAM_LIST):
+    """Auftragsliste für den Browser-Sammler → [[art, "von,…", "nach,…", tag, intervall_h]], streng nach Priorität:
+    1 Hamburg ⇄ Gran Canaria direkt · 2 Zwischenstopps + Multistopp · 3 Rest; innerhalb: am stärksten überfällig, nahe Tage zuerst."""
+    items = []
     for kind, o, d in G:
-        for lead in range(1, min(HORIZON[kind], C.SAM_H.get(kind, 999)) + 1):
+        for lead in range(1, HORIZON[kind] + 1):
             day = (today + timedelta(days=lead)).isoformat()
             iv = _sam_iv(kind, lead)
-            od = _gage(px, o, d, day, now) / iv
+            od = _gage(px, o, d, day, now, sdone) / iv
             if od < 0.8:
                 continue
             lf = 1.5 if lead <= 30 else 1.2 if lead <= 90 else 1.0
-            sc = min(od, 6.0) * lf * (1 if kind in ("out", "ret") else C.SAM_REST_W.get(kind, 1))
-            item = (sc, -lead, [kind, ",".join(o), ",".join(d), day, round(iv * 24)])
-            (zw if kind in ("out", "ret") else rest).append(item)
-    zw.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    rest.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    out, i, j = [], 0, 0
-    while len(out) < limit and (i < len(zw) or j < len(rest)):
-        if j < len(rest) and (i >= len(zw) or len(out) % 10 == 9):
-            out.append(rest[j][2])
-            j += 1
-        else:
-            out.append(zw[i][2])
-            i += 1
-    return out
+            items.append((C.SAM_PRIO.get(kind, 3), -min(od, 6.0) * lf, lead,
+                          [kind, ",".join(o), ",".join(d), day, round(iv * 24)]))
+    items.sort(key=lambda x: x[:3])
+    return [x[3] for x in items[:limit]]
+
+
+def freshness(G, px, today, now, sdone=None):
+    """Wie aktuell sind die Preise je Bereich? Anteil der Suchen×Tage mit Google-Daten höchstens 1/3/7 Tage alt."""
+    def band(kinds, lo, hi):
+        ages = [_gage(px, o, d, (today + timedelta(days=k)).isoformat(), now, sdone)
+                for kind, o, d in G if kind in kinds for k in range(lo, min(hi, HORIZON[kind]) + 1)]
+        if not ages:
+            return None
+        n, fin = len(ages), sorted(a for a in ages if a != math.inf)
+        r = lambda c: round(sum(a <= c for a in ages) / n, 3)
+        return {"n": n, "d1": r(1), "d3": r(3), "d7": r(7), "d14": r(14), "med": round(fin[len(fin) // 2], 1) if fin else None,
+                "never": round(sum(a == math.inf for a in ages) / n, 3)}
+    return {"p1": {"near": band({"direct"}, 1, 90), "far": band({"direct"}, 91, 330)},
+            "p2": {"near": band({"out", "ret", "hop"}, 1, 60), "far": band({"out", "ret", "hop"}, 61, 180)},
+            "p3": {"near": band({"lm"}, 1, 21)}}

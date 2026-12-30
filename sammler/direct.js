@@ -63,13 +63,13 @@ async function gJob(j){
 }
 
 // Mehrere Aufträge, 3 gleichzeitig, kleine Pausen dazwischen; Stop beendet alles
-async function gPool(jobs,onEach,par=3){
+async function gPool(jobs,onEach,par=3,gap=[250,900]){
   let i=0,stop=null;const res=new Array(jobs.length);throttled=0;fetched=0;
   const worker=async()=>{while(!stop&&i<jobs.length){const k=i++;
     try{res[k]=await gJob(jobs[k])}catch(e){if(e instanceof Stop){stop=e;break}res[k]={err:String(e?.message||e)}}
     if(k>=5&&!stop&&res.slice(0,6).every(r=>r?.err)){stop=new Stop(`Google liefert keine Daten (${res[0].err})`,1);break}
     try{onEach&&await onEach(k,res[k])}catch(e){}
-    await sleep(250+Math.random()*650)}};
+    await sleep(gap[0]+Math.random()*(gap[1]-gap[0]))}};
   await Promise.all(Array.from({length:Math.min(par,jobs.length)},worker));
   return {res,stop};
 }
@@ -83,9 +83,9 @@ async function sendPg(pg){
 const pairsOf=r=>r.o.reduce((s,a)=>s+r.d.filter(b=>b!==a).length,0);
 
 // Automatik: alle paar Stunden (nur solange Chrome läuft) die ältesten Strecken nachladen – Auftragsliste kommt vom Radar
-const ACFG={auto:3,pages:100,pause:0,pauseWhy:'',done:{},alast:null};
+const ACFG={auto:24,pages:300,pause:0,pauseWhy:'',done:{},alast:null};
 async function planAuto(first){
-  const {auto}=await chrome.storage.local.get({auto:ACFG.auto});
+  const {auto}=await chrome.storage.local.get({auto:ACFG.auto});   // Stunden zwischen den Läufen (0 = aus)
   await chrome.alarms.clear('auto');
   if(auto>0)chrome.alarms.create('auto',{delayInMinutes:first?2:auto*60,periodInMinutes:auto*60});
 }
@@ -93,7 +93,10 @@ const hhmm=t=>new Date(t).toLocaleString('de-DE',{weekday:'short',hour:'2-digit'
 async function runAuto(why){
   if(running)return {ok:false,err:'Es läuft gerade schon eine Aktualisierung'};
   const c=await chrome.storage.local.get(ACFG);
-  if(c.pause>Date.now()&&why!=='Knopf'){await log(`Automatik pausiert bis ${hhmm(c.pause)} (${c.pauseWhy})`);return {ok:false,err:c.pauseWhy}}
+  if(why!=='Knopf'){
+    if(!(c.auto>0))return {ok:false,err:'Automatik aus'};
+    if(c.alast?.t&&Date.now()-c.alast.t<c.auto*36e5*0.9)return {ok:true,n:0};          // schon gelaufen (z. B. Chrome neu gestartet)
+    if(c.pause>Date.now()){await log(`Automatik pausiert bis ${hhmm(c.pause)} (${c.pauseWhy})`);return {ok:false,err:c.pauseWhy}}}
   let L;
   try{const r=await fetch(SITE+'data/sammler_jobs.json',{cache:'no-store'});if(!r.ok)throw new Error(r.status);L=await r.json()}
   catch(e){await log('Automatik: Auftragsliste vom Radar nicht erreichbar');return {ok:false,err:'Auftragsliste nicht erreichbar'}}
@@ -106,18 +109,19 @@ async function runAuto(why){
   if(!jobs.length){await log('Automatik: alles aktuell');return {ok:true,n:0}}
   running=true;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000),t0=Date.now();
   try{
-    const {res,stop}=await gPool(jobs);
+    const {res,stop}=await gPool(jobs,null,2,[400,1200]);
     const okI=res.map((r,i)=>r&&!r.err?i:-1).filter(i=>i>=0);
     const ok=okI.map(i=>{done[jobs[i].key]=now;return res[i]});
-    const zw=okI.filter(i=>/^(out|ret)$/.test(jobs[i].k||'')).length, err=res.filter(r=>r?.err).length;
+    const P={direct:1,out:2,ret:2,hop:2,lm:3},cnt={1:0,2:0,3:0},err=res.filter(r=>r?.err).length;
+    for(const i of okI)cnt[P[jobs[i].k]||3]++;
     let sent=0,serr='';
     try{sent=await sendPg(ok.map(r=>({o:r.o,d:r.d,day:r.day,f:r.f,ins:r.ins})))}catch(e){serr=String(e?.message||e)}
     const routes=ok.reduce((s,r)=>s+pairsOf(r),0),secs=Math.round((Date.now()-t0)/1000);
-    const st={t:Date.now(),why,pages:ok.length,zw,routes,err,secs,sent:!serr,serr,stop:stop?.message||''};
+    const st={t:Date.now(),why,pages:ok.length,p1:cnt[1],p2:cnt[2],p3:cnt[3],routes,err,secs,sent:!serr,serr,stop:stop?.message||''};
     const upd={done,alast:st};
     if(stop){upd.pause=Date.now()+stop.pauseH*36e5;upd.pauseWhy=stop.message}else if(ok.length){upd.pause=0;upd.pauseWhy=''}
     await chrome.storage.local.set(upd);
-    await log(`${serr||stop||!ok.length?'✗':'✓'} Automatik: ${ok.length} Google-Seiten in ${secs} s (davon ${zw} Zwischenstopps) · ${routes} Strecken-Tage`
+    await log(`${serr||stop||!ok.length?'✗':'✓'} Automatik: ${ok.length} Google-Seiten in ${secs} s (1 Direkt: ${cnt[1]} · 2 Zwischenstopps/Multistopp: ${cnt[2]} · 3 Rest: ${cnt[3]}) · ${routes} Strecken-Tage`
       +(serr?` · Senden ging nicht: ${serr}`:' an den Radar')+(err?` · ${err} Seiten ohne Daten`:'')
       +(stop?` · Pause bis ${hhmm(upd.pause)}: ${stop.message}`:''));
     return {ok:!serr&&!stop&&(ok.length>0||!err),n:ok.length,routes,err:serr||stop?.message||(err&&!ok.length?'Google hat keine Daten geliefert':'')};

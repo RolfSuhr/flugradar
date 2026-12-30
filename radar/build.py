@@ -150,13 +150,23 @@ def main():
 
     ins = _insights(D, legs, hubs, hol, today)
     runs = read_runs(store, 40)
+    GR, sdone = plan.groups(hubs, sub), st.flags.get("serp", {}).get("done", {})
+    last_px = {}
+    for e in st.px.values():                                  # letzte neue Daten je Quelle
+        for k in ("g", "s", "b", "a", "r"):
+            if (x := e.get(k)) and x[0] > last_px.get(k, ""):
+                last_px[k] = x[0]
     core = {
         "generated": now.strftime("%Y-%m-%dT%H:%MZ"), "today": today.isoformat(),
         "home": C.HOME, "alt": C.ALT_HOME, "dest": C.DEST, "nights": C.NIGHTS,
         "horizon": {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT},
         "airports": {k: v for k, v in sub["ap"].items()}, "airlines": names, "hubs": hubs, "holidays": hol,
         "direct": D, "insights": ins, "health": {**_health(runs, D, legs, now), "stays": _stays_health(store),
-                                                 "source": _source(store, read_runs(store, 600))},
+                                                 "source": _source(store, read_runs(store, 600)),
+                                                 "fresh": plan.freshness(GR, st.px, today, now, sdone), "last_px": last_px,
+                                                 "runs24": sum(1 for r in read_runs(store, 60)
+                                                               if r.get("ts", "") >= (now - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%MZ")),
+                                                 "gok": next((r["ts"] for r in reversed(read_runs(store, 600)) if r.get("found")), None)},
         "ground": [list(x) for x in ground.LINKS],
         "lm": {"aps": C.LM, "kiel": C.KIEL, "h": C.H_LM},
         "model": {"backtest": bt, "cases": (tab.get(()) or [0])[0], "h": predict.H,
@@ -177,10 +187,11 @@ def main():
     (out / "data" / "explore.json").write_text(json.dumps(explore.page(store, today), ensure_ascii=False, separators=(",", ":")))
     (out / "data" / "airports.json").write_text(json.dumps(sub.get("all") or [], ensure_ascii=False, separators=(",", ":")))
     # Auftragsliste für den Browser-Sammler (lädt Google-Suchseiten ohne Tab, Zwischenstopps zuerst)
-    sj = plan.sam_jobs(plan.groups(hubs, sub), st.px, today, now)
+    sj = plan.sam_jobs(GR, st.px, today, now, sdone)
     (out / "data" / "sammler_jobs.json").write_text(json.dumps({"v": 1, "at": now.strftime("%Y-%m-%dT%H:%MZ"), "jobs": sj},
                                                                separators=(",", ":")))
-    print(f"[build] Sammler-Aufträge: {len(sj)} (davon Zwischenstopps {sum(1 for x in sj if x[0] in ('out', 'ret'))})")
+    print(f"[build] Sammler-Aufträge: {len(sj)} – Prio 1: {sum(x[0] == 'direct' for x in sj)}, "
+          f"Prio 2: {sum(x[0] in ('out', 'ret', 'hop') for x in sj)}, Prio 3: {sum(x[0] == 'lm' for x in sj)}")
     sx = _stays(store, today)
     (out / "data" / "stays.json").write_text(json.dumps(sx, ensure_ascii=False, separators=(",", ":")))
     site = Path(__file__).parent.parent / "site"
@@ -279,7 +290,7 @@ def _health(runs, D, legs, now):
         "serp": next(({**r["serp"], "ts": r["ts"]} for r in reversed(runs) if "left" in (r.get("serp") or {})), None),
         "serpDay": sum((r.get("serp") or {}).get("calls", 0) for r in day_runs),
         "inbox": next(({**r["inbox"], "ts": r["ts"]} for r in reversed(runs)
-                       if (r.get("inbox") or {}).get("cal") or (r.get("inbox") or {}).get("fl")), None),
+                       if any((r.get("inbox") or {}).get(k) for k in ("cal", "fl", "pg"))), None),
         "runs": len(runs),
         "directDays": sum(1 for r in D.values() for v in r.values() if v[0]),
         "legDays": sum(1 for r in legs.values() for v in r.values() if v[0]),

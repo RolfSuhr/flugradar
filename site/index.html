@@ -58,6 +58,9 @@ nav a:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
 .pick summary>.mini:last-child{grid-column:1/-1}
 .pick[open]{grid-column:1/-1}
 .ri.inpick{border:0;padding:8px 0 0;margin:0}.ri.inpick>.top:first-child{display:none}
+i.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:baseline}i.dot.g{background:#1f9d55}i.dot.y{background:#e0a91e}i.dot.r{background:#d63a3a}
+table.ct.ds td,table.ct.ds th{vertical-align:top}table.ct.ds td:first-child{white-space:nowrap}table.ct.ds .nw{white-space:nowrap}.tscroll{overflow-x:auto}h3.dsh{margin:16px 0 4px;font-size:15px}ol.dsol{padding-left:20px;margin:4px 0}
+#dsBox ul{list-style:none;padding:0;margin:6px 0}#dsBox li{margin:3px 0}#dsBox a{color:inherit}
 #samBox{position:fixed;right:12px;bottom:12px;max-width:340px;background:#16495a;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.25);z-index:50}
 </style>
 <header class="band">
@@ -521,11 +524,19 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
     <svg class="chart" id="demandChart" style="height:200px" role="img" aria-label="Fluggäste pro Monat"></svg>
     <p class="mini" id="demandNote"></p>
   </div>
-  <div class="card info">
+  <div class="card info" id="dataCard">
     <h2>Datenstand</h2>
+    <p id="dsHead"></p>
+    <h3 class="dsh">Wie aktuell sind die Preise?</h3>
+    <div class="tscroll"><table class="ct ds" id="dsFresh"></table></div>
+    <p class="mini">Gezählt wird jede Google-Suche je Abflugtag – auch „an diesem Tag kein Nonstop-Flug“ zählt als geprüft. Aviasales zählt hier nicht mit (oft ungenau).</p>
+    <h3 class="dsh">Reihenfolge beim Nachladen</h3>
+    <ol class="mini dsol"><li><b>Hamburg ⇄ Gran Canaria direkt</b> – alle Tage bis 11 Monate voraus</li><li><b>Zwischenstopps und Multistopp</b> – Hamburg/Lübeck ⇄ Stopp-Stadt ⇄ Gran Canaria, Zweitziele</li><li><b>Der Rest</b> – Last Minute ab den anderen Flughäfen</li></ol>
+    <p class="mini">So arbeitet der Browser-Sammler seine Liste ab (1× täglich, bis 300 Google-Seiten). Erst wenn alles aus 1 aktuell ist, kommt 2 dran, dann 3.</p>
+    <h3 class="dsh">Woher die Preise kommen</h3>
+    <div class="tscroll"><table class="ct ds" id="dsSrc"></table></div>
     <div class="stat" id="stats"></div>
-    <p class="mini" id="health"></p>
-    <p class="mini">Browser-Sammler (Chrome am Computer): Ab Version 1.1 lädt er Google-Flights-Suchseiten selbst – ohne Tabs – und holt alle paar Stunden automatisch die ältesten Preise nach, zuerst die Zwischenstopps Hamburg ⇄ Gran Canaria, dann Last Minute und den Rest. Die Preise kommen von dort, wo dein Chrome läuft, deshalb sperrt Google sie nicht. Was du selbst in Google Flights ansiehst, geht auch mit. <a href="flugradar-sammler.zip">Erweiterung herunterladen</a> · Einrichtung steht im README.</p>
+    <p class="mini">Browser-Sammler (Chrome am Computer): lädt Google-Flights-Suchseiten selbst – ohne Tabs – einmal am Tag, solange Chrome läuft. Weil die Abfragen von deinem Anschluss kommen, sperrt Google sie nicht. Was du selbst in Google Flights ansiehst, geht auch mit. <a href="flugradar-sammler.zip">Erweiterung herunterladen</a> · Einrichtung steht im README.</p>
     <div class="links"><a href="backup/flugradar-backup.zip" download>Backup herunterladen (Code, Daten, fertige Webseite)</a></div>
     <p class="mini">Wird bei jedem Lauf neu erstellt. Die Anleitung im Paket erklärt, wie der Radar auf einem anderen GitHub-Konto, einem eigenen Rechner oder Webspace weiterläuft.</p>
   </div>
@@ -555,6 +566,17 @@ const diff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
 const fD=s=>{const d=pd(s);return `${WD[d.getDay()]} ${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.`};
 const fDL=s=>{const d=pd(s);return `${WD[d.getDay()]}, ${d.getDate()}. ${MN[d.getMonth()]} ${d.getFullYear()}`};
 const fP=p=>p==null?'–':`${Math.round(p).toLocaleString('de-DE')} €`;
+const tsD=t=>t?new Date(String(t).replace(/Z$/,':00Z').replace(/:00:00Z$/,':00Z')):null;
+function fTs(t){const d=tsD(t);if(!d||isNaN(d))return '–';const n=new Date(),y=new Date(n-864e5),hm=d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+  return d.toDateString()===n.toDateString()?`heute ${hm} Uhr`:d.toDateString()===y.toDateString()?`gestern ${hm} Uhr`:`${d.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'})} ${hm} Uhr`}
+const fAgo=t=>{const h=(Date.now()-tsD(t))/36e5;return !isFinite(h)?'':h<1?'vor unter 1 Std.':h<36?`vor ${Math.round(h)} Std.`:`vor ${Math.round(h/24)} Tagen`};
+const dsNewest=H=>Object.values(H?.last_px||{}).sort().pop()||null;
+// Aktualität je Bereich: [Prio, Bereich, Zeitraum, Schlüssel, Band, Ziel in Tagen]
+const DSR=[['1','Hamburg ⇄ Gran Canaria direkt','nächste 3 Monate','p1','near',1],['1','Hamburg ⇄ Gran Canaria direkt','4.–11. Monat','p1','far',7],
+  ['2','Zwischenstopps & Multistopp','nächste 2 Monate','p2','near',7],['2','Zwischenstopps & Multistopp','3.–6. Monat','p2','far',14],['3','Last Minute (andere Flughäfen)','nächste 3 Wochen','p3','near',1]];
+const dsGoal=t=>t===1?'höchstens 1 Tag alt':t===7?'höchstens 1 Woche alt':'höchstens 2 Wochen alt';
+const dsLamp=s=>s>=.8?'g':s>=.4?'y':'r';
+const dsAge=m=>m==null?'–':m<1?'unter 1 Tag':`${Math.round(m)} Tag${Math.round(m)>1?'e':''}`;
 const fAge=h=>h==null?'':h<1?'gerade eben':h<24?`vor ${Math.round(h)} Std.`:`vor ${Math.round(h/24)} Tag${Math.round(h/24)>1?'en':''}`;
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('fr.'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('fr.'+k,JSON.stringify(v))}catch(e){}}};
 
@@ -603,6 +625,7 @@ addEventListener('message',e=>{const d=e.data,b=document.getElementById('samBox'
     setTimeout(()=>b.hidden=true,d.ok?25000:40000)}
   else b.textContent=`Google Flights ${d.i}/${d.n}${d.label?` · ${d.label}`:''}${d.days?` · ${d.days} Tage bisher`:''} …`});
 addEventListener('click',e=>{const j=e.target.closest('[data-samj]');if(j){samRun(JSON.parse(j.dataset.samj));return}
+  if(e.target.closest('[data-ds]')){e.preventDefault();location.hash='info';setTimeout(()=>$('#dataCard')?.scrollIntoView({behavior:'smooth'}),80);return}
   const x=e.target.closest('[data-sam]');if(!x||!D)return;
   const P=[[D.home,D.dest],[D.dest,D.home]];
   if(x.dataset.sam==='all')samRun(samJobs(P,add(D.today,1),add(D.today,150)));
@@ -1574,7 +1597,20 @@ function renderInfo(){
     $('#demandNote').innerHTML=yrs.map((y,i)=>`<b style="color:${series[i].c}">${y}</b>`).join(' · ')+' · Monate mit hoher Nachfrage (Nov.–März) sind früh ausgebucht.'}
   const H=D.health;
   $('#stats').innerHTML=[[H.directDays,'Tage mit Direktpreis'],[H.legDays,'Tage auf Stopp-Strecken'],[D.hubs.length,'Zwischenstopp-Städte'],[H.day.ok+(H.serpDay||0),'Google-Abrufe (24 h)']].map(([v,l])=>`<div><b>${(v??0).toLocaleString('de-DE')}</b>${l}</div>`).join('');
-  $('#health').innerHTML=`Letzter Lauf: ${H.last?esc(H.last.replace('T',' ').replace('Z',' UTC')):'–'}${H.stopped?` (beendet: ${esc(H.stopped)})`:''} · Ryanair (1× täglich): ${H.ryanair?`${H.ryanair.ok}/${H.ryanair.calls} Abrufe ok${H.ryanair.ok?'':' – gerade gesperrt, Google liefert Ryanair-Flüge trotzdem mit'}`:'–'} · Gesperrt/Fehler (24 h): ${H.day.blocked}/${H.day.fail}${H.serp?` · Google-Kalender (SerpApi): ${H.serpDay||0} Abrufe in 24 h, ${H.serp.left} von ${H.serp.month} übrig${H.serp.renew?` bis ${esc(H.serp.renew)}`:''}${H.serp.stopped?` (${esc(H.serp.stopped)})`:''}`:''}${H.inbox?` · Browser-Sammler zuletzt ${esc(H.inbox.ts.replace('T',' ').replace('Z',' UTC'))}`:''}.`;
+  const F=H.fresh||{},src=H.source||{},nw=dsNewest(H);
+  $('#dsHead').innerHTML=`<b>Zuletzt neue Preise: ${fTs(nw)}</b> (${fAgo(nw)}) · Seite zuletzt berechnet: ${fTs(D.generated)}`;
+  $('#dsFresh').innerHTML=`<tr><th></th><th>Bereich</th><th>Zeitraum</th><th>Aktuell</th><th>typisches Alter</th></tr>`+DSR.map(([p,b,z,k,band,t])=>{const x=F[k]?.[band];if(!x)return '';const sh=x['d'+t];
+    return `<tr><td><i class="dot ${dsLamp(sh)}"></i>${p}</td><td>${b}</td><td>${z}</td><td><b>${Math.round(sh*100)} %</b> ${dsGoal(t)}</td><td>${dsAge(x.med)}</td></tr>`}).join('');
+  const sam=H.inbox,sp=H.serp,ry=H.ryanair,tp=H.tp,samOld=!sam||(Date.now()-tsD(sam.ts))/36e5>36;
+  const samWhat=sam?[sam.pg?`${sam.pg.toLocaleString('de-DE')} Strecken-Tage`:'',sam.cal?`${sam.cal} Kalendertage`:'',sam.fl?`${sam.fl} Flugtage`:''].filter(Boolean).join(', '):'';
+  const rows=[
+    ['Browser-Sammler (Google über dein Chrome)','alles – erst 1, dann 2, dann 3','1× täglich, solange Chrome läuft',sam?.ts,samOld?`<i class="dot y"></i>${sam?'länger nichts geliefert – läuft Chrome, ist Version 1.1 installiert?':'noch keine Lieferung'}`:`<i class="dot g"></i>${samWhat}`],
+    ['Google-Preiskalender (SerpApi)','Hamburg ⇄ Gran Canaria, Last Minute – nur Preise','einige Abrufe am Tag',sp?.ts,sp?`<i class="dot ${sp.left>20?'g':'y'}"></i>${sp.left} von ${sp.month} Abrufen übrig${sp.renew?` bis ${new Date(sp.renew).toLocaleDateString('de-DE',{day:'numeric',month:'numeric'})}`:''}`:'–'],
+    ['Google direkt vom Server (GitHub)','alles','bei jedem Radar-Lauf versucht',H.gok,src.outage_since?`<i class="dot r"></i>gesperrt seit ${fTs(src.outage_since).replace(/ \d\d:\d\d Uhr/,'')} – deshalb der Browser-Sammler`:'<i class="dot g"></i>liefert'],
+    ['Aviasales','alle Strecken – Lückenfüller, oft ungenau','bei jedem Radar-Lauf',H.last_px?.a,tp?`<i class="dot g"></i>${tp.calls} Abrufe im letzten Lauf`:'–'],
+    ['Ryanair','Ryanair-Flüge','1× täglich',ry?.ts,ry?`<i class="dot ${ry.ok?'g':'y'}"></i>${ry.ok}/${ry.calls} Abrufe ok`:'–'],
+    ['Radar-Läufe (GitHub)','rechnet alles neu, baut diese Seite','geplant alle 4 Std. – GitHub lässt manche ausfallen',H.last,`<i class="dot ${H.runs24?'g':'y'}"></i>${H.runs24||0} Läufe in 24 Std.`]];
+  $('#dsSrc').innerHTML=`<tr><th>Quelle</th><th>liefert</th><th>wie oft</th><th>zuletzt</th><th>Zustand</th></tr>`+rows.map(([a,b,c,t,z])=>`<tr><td><b>${a}</b></td><td>${b}</td><td>${c}</td><td>${t?`<span class="nw">${fTs(t)}</span><br><span class="mini nw">${fAgo(t)}</span>`:'–'}</td><td>${z}</td></tr>`).join('');
 }
 
 // ---------- Kopf + Navigation ----------
@@ -1582,7 +1618,7 @@ function header(){
   const o=D.insights.cheap[OUT()]?.[0], r=D.insights.cheap[RET()]?.[0], t7=D.insights.trips['7']?.[0];
   $('#headline').innerHTML=o?`<a href="#termin/${o[1]}/" title="Zu diesem Flug">Gran Canaria ab ${fP(o[0])}: günstigster Hinflug am ${fD(o[1])}</a>`:'Der Radar sammelt die ersten Preise';
   const g=new Date(D.generated.replace('Z',':00Z'));
-  $('#subline').innerHTML=`Nonstop ab Hamburg, nächste 60 Tage${r?` · <a href="#termin//${r[1]}" style="color:inherit">Rückflug ab ${fP(r[0])} am ${fD(r[1])}</a>`:''} · Stand ${g.toLocaleString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} Uhr`;
+  $('#subline').innerHTML=`Nonstop ab Hamburg, nächste 60 Tage${r?` · <a href="#termin//${r[1]}" style="color:inherit">Rückflug ab ${fP(r[0])} am ${fD(r[1])}</a>`:''} · Datenstand ${fTs(dsNewest(D.health)||D.generated)}`;
   const bo=Object.values(D.direct[OUT()]||{}).filter(v=>v[0]);
   // Kacheln führen direkt zum günstigsten Flug (Fester Termin: Flüge, Empfehlung, Buchungslinks)
   $('#kpis').innerHTML=[[o?fP(o[0]):'–','Hinflug ab',o&&`#termin/${o[1]}/`,o&&`Hinflug am ${fD(o[1])}`],[r?fP(r[0]):'–','Rückflug ab',r&&`#termin//${r[1]}`,r&&`Rückflug am ${fD(r[1])}`],
@@ -1590,15 +1626,13 @@ function header(){
     .map(([v,l,h,t])=>h?`<a class="kpi" href="${h}" title="${esc(t||'')}"${h==='#start'?' data-cal="1"':''}><b>${v}</b><span>${l}</span></a>`:`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
   $('#kpis').onclick=e=>{if(e.target.closest('[data-cal]')){e.preventDefault();location.hash='start';setTimeout(()=>$('#months')?.scrollIntoView({behavior:'smooth'}),50)}};
   const old=(Date.now()-g)/36e5,src=D.health?.source;
-  if(src?.outage_since){const t=new Date(src.outage_since.replace('Z',':00Z'));
-    const H=D.health||{},tpOn=H.tp?.calls>0, td=t.toLocaleDateString('de-DE',{day:'numeric',month:'numeric'});
-    const sp=H.serp,spOn=sp?.calls>0&&Date.now()-new Date(sp.ts.replace('Z',':00Z'))<3*864e5;
-    const rn=sp?.renew?new Date(sp.renew).toLocaleDateString('de-DE',{day:'numeric',month:'numeric'}):'';
-    document.querySelector('main').insertAdjacentHTML('afterbegin',`<div class="${spOn?'note':'warn'}" style="margin-top:12px" id="srcBox"><b>Google sperrt seit ${td} direkte Abfragen.</b> ${spOn
-      ?`Die Preise kommen jetzt aus Googles Preiskalender (über SerpApi, ${sp.left} Abrufe übrig${rn?` bis ${rn}`:''}) und von Aviasales. Bei Kalenderpreisen fehlen teils Airline und Uhrzeit.`
-      :tpOn?'Der Radar nutzt jetzt Aviasales: Preise, die Reisende in den letzten 2 Tagen gefunden haben – lückenhafter als Google, aber aktuell. Wo Aviasales nichts kennt, steht der letzte Google-Preis mit seinem Alter.'
-      :'Angezeigt werden die letzten bekannten Preise – wie alt sie sind, steht jeweils dabei.'} Vor dem Buchen bitte über „Prüfen“ den aktuellen Preis ansehen.${SAM()?'<br><button type="button" class="btn" data-sam="all">Hamburg ⇄ Gran Canaria jetzt mit Google aktualisieren</button>':''}</div>`)}
-  else if(old>30)$('#headline').insertAdjacentHTML('afterend',`<div class="warn">Achtung: Die Daten sind ${Math.round(old/24)} Tage alt – der automatische Abruf hakt gerade.</div>`);
+  {const H=D.health||{},F=H.fresh||{},nw=dsNewest(H);
+    const li=(p,b,x,t,z)=>x?`<li><i class="dot ${dsLamp(x['d'+t])}"></i><b>${p} · ${b}:</b> ${Math.round(x['d'+t]*100)} % ${dsGoal(t)} (${z}${x.med!=null?`, typisch ${dsAge(x.med)}`:''})</li>`:'';
+    document.querySelector('main').insertAdjacentHTML('afterbegin',`<div class="note" style="margin-top:12px" id="dsBox"><b>Datenstand: zuletzt neue Preise ${fTs(nw)}</b> (${fAgo(nw)})<ul>
+      ${li('1','Hamburg ⇄ Gran Canaria direkt',F.p1?.near,1,'nächste 3 Monate')}${li('2','Zwischenstopps & Multistopp',F.p2?.near,7,'nächste 2 Monate')}${li('3','Last Minute',F.p3?.near,1,'nächste 3 Wochen')}</ul>
+      ${src?.outage_since?`Google sperrt Abfragen vom Server seit ${fTs(src.outage_since).replace(/ \d\d:\d\d Uhr/,'')} – die Preise kommen über deinen Browser-Sammler, SerpApi und Aviasales. `:''}<a href="#info" data-ds="1">Alle Details zum Datenstand →</a>
+      ${SAM()?'<br><button type="button" class="btn" data-sam="all" style="margin-top:8px">Hamburg ⇄ Gran Canaria jetzt mit Google aktualisieren</button>':''}</div>`)}
+  if(old>30)$('#headline').insertAdjacentHTML('afterend',`<div class="warn">Achtung: Die Daten sind ${Math.round(old/24)} Tage alt – der automatische Abruf hakt gerade.</div>`);
 }
 function route(){
   const [v,a,b,c]=(location.hash.slice(1)||'start').split('/');
