@@ -174,6 +174,8 @@ def run(store, inbox, st, pairs, rows, today, stats):
                     if o == d or not _route_ok(o, d, pairs):
                         continue
                     fl = sorted(by.get((o, d), {}).values(), key=lambda y: y[0])[:8]
+                    if not fl and (o, d) not in pairs:       # „kein Flug“ nur für Strecken, die der Radar braucht
+                        continue
                     e = st.px.setdefault(f"{o}-{d}|{day}", {})
                     if e.get("g") and e["g"][0] > ts:
                         continue

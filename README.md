@@ -64,23 +64,9 @@ Preise pro Person, einfache Strecke, ohne Aufgabegepäck. Zwischenstopps sind ge
 - **Meine Reisen:** In „Fester Termin“ und „Flexibel suchen“ lässt sich jede Suche mit ☆ merken. Der Überblick zeigt dann täglich den aktuellen Bestpreis, die Änderung seit dem Merken und einen kleinen Preisverlauf. Gespeichert wird nur im Browser (localStorage), nichts landet im öffentlichen Repo.
 - **Drei Tipps in „Flexibel suchen“:** am günstigsten, nur Direktflüge (falls der günstigste Weg einen Stopp hat) und „mehr Urlaub fürs Geld“ (mehr Nächte für höchstens ~15 % Aufpreis).
 
-## Flugsuche (aufgebaut wie Google Flights)
+## Flugsuche (entfernt am 30.12.2026)
 
-Reiter „Flugsuche“: Von/Nach (Stadt oder Flughafen, z. B. „London (alle)“), Hin- und Rückflug oder nur Hinflug, Personen. Datumsauswahl mit Tagespreisen, Tabs „Beste Flüge“ / „Am günstigsten“, Datumsraster (±3 Tage), Preisgrafik (4 Monate), Einschätzung „niedrig/normal/hoch“ für die Strecke und „Preise beobachten“ (→ Meine Reisen). Daten: alles, was der Radar kennt (Direktflüge + Zwischenstopp-Netz, bis 4 Flüge je Tag).
-
-Mit dem Browser-Sammler kommt „Live bei Google prüfen“ dazu: Die Erweiterung öffnet die Strecke kurz in Google Flights, die Preise erscheinen sofort in der Flugsuche und landen über `inbox.yml` auch im Radar – für jede Strecke, nicht nur die bekannten. Im Reiter „Zwischenstopps“ holt „Top 6 mit Google aktualisieren“ die Teilstrecken der sechs günstigsten Varianten.
-
-**Überall (Entdecken):** Als Ziel „Überall“ wählen → günstigste Ziele je Monat ab Hamburg, Lübeck, Bremen, Hannover, Berlin, Kopenhagen, Billund oder Gran Canaria, mit Monats-Reitern; antippen übernimmt Ziel und Datum. In der Flugsuche sind jetzt alle rund 3.800 Flughäfen mit Linienflügen wählbar (Vorschläge beim Tippen); für Strecken ohne Tagespreise zeigt die Liste den Monatsbestpreis aus „Entdecken“.
-
-**Kostenlose Quellen (`radar/explore.py`, eigener Topf nach den Gran-Canaria-Abfragen):**
-- Aviasales Data API: je Abflughafen + Monat eine Abfrage für *alle* Ziele (mit und ohne Umstieg, `prices_for_dates` mit `unique=true`), dazu Tagesbestpreise inkl. Umstieg für Hamburg/Lübeck ⇄ Gran Canaria (`grouped_prices`) – damit zeigt „Alle Flüge“ auch ohne Erweiterung die günstigste Umsteigeverbindung. Nah (3 Monate) alle 20 Std., weiter weg alle 44 Std.; höchstens 50 Abfragen je Lauf.
-- Ryanair: öffentliche Preisliste (`farfnd/v4/oneWayFares`) – alle Ryanair-Ziele je Abflughafen + Monat, höchstens 30 Abfragen je Lauf. Normale Anfragen ohne Browser-Tarnung; lehnt Ryanair ab, setzt der Radar einen Tag aus.
-- Der Haupttopf für Aviasales (Gran Canaria + Netz) wurde auf 450 Abfragen je Lauf erhöht. SerpApi bleibt ausschließlich für Gran Canaria und Last Minute.
-- Stand liegt in `state/explore.json`, die Seite bekommt `data/explore.json` und `data/airports.json` (Flughäfen aus dem Routen-Datensatz).
-
-**Alle Flüge (ab Sammler 1.0.3):** Filter „Alle Flüge / Nur Nonstop“. Mit „Alle Flüge“ öffnet „Live bei Google prüfen“ die Suche ohne Nonstop-Filter und gleich mit der ganzen Liste (`tfu`-Parameter) – die Flugsuche zeigt dann alle Verbindungen wie Google: Umstiege mit Wartezeit, Übernacht- und Flughafenwechsel-Hinweise, „Weitere N Verbindungen“. Diese Verbindungen und der Kalender inkl. Umstieg bleiben nur auf der Seite (gehen nicht in den Radar, der rechnet nur mit Nonstop-Preisen); Nonstop-Suchen liefern weiter an den Radar. Ältere Sammler-Versionen erkennt die Seite (`sammler.json` neben dem ZIP) und zeigt einen Update-Hinweis. Nach einem Update der Erweiterung die Radar-Seite einmal neu laden.
-
-Mehr Strecken automatisch tagesaktuell: Der SerpApi-Planer richtet sich nach dem Tarif. Ab 1.000 Abrufen/Monat (Starter, 25 $) nimmt er die Zwischenstopp-Strecken dazu (rund 360 Strecken, also nur alle paar Wochen je Strecke). Täglich für das ganze Netz bräuchte es rund 11.000 Abrufe/Monat (Production, 150 $).
+Der Reiter „Flugsuche“ (beliebige Strecken, „Überall“, alle Flüge mit Umstieg) und die Sammlung dafür (Aviasales/Ryanair „Entdecken“) sind entfernt – für andere Strecken ist Google Flights besser. Gemerkte Flugsuchen werden in „Meine Reisen“ ausgeblendet.
 
 ### Last Minute und Ferienstrom (30.12.2026)
 
@@ -95,6 +81,13 @@ Mehr Strecken automatisch tagesaktuell: Der SerpApi-Planer richtet sich nach dem
 - **Automatik 1× täglich** (einstellbar: 1×/2× täglich, alle 6 Std., aus), solange Chrome läuft; war Chrome zur geplanten Zeit zu, läuft sie beim nächsten Start – aber nie öfter als eingestellt. Je Lauf bis 300 Seiten (≈ 70 MB, 4–5 Minuten, 2 Seiten gleichzeitig).
 - **Reihenfolge** (Auftragsliste `data/sammler_jobs.json`, schreibt der Radar bei jedem Bau): **1 Hamburg ⇄ Gran Canaria direkt** (bis 11 Monate, Wunsch-Aktualität 1/3/7 Tage) · **2 Zwischenstopps + Multistopp** (3/5/10 Tage) · **3 Rest** (Last Minute). Streng: 2 erst, wenn in 1 nichts mehr fällig ist. Von SerpApi geprüfte Tage zählen als erledigt.
 - Eine Suche deckt bis zu 7 Flughäfen ab; Strecken ohne Flug in der Liste gelten als „kein Nonstop-Flug an diesem Tag“. Die Lieferung (`pg`) übernimmt die Inbox als Quelle `g`, für Hamburg ⇄ Gran Canaria auch in Preisverlauf und Preisstufen.
-- Die Knöpfe auf der Seite (Last Minute, Zwischenstopps „Top 6“, Flugsuche „Live bei Google prüfen“, „Zeitraum mit Google aktualisieren“) nutzen denselben Weg; Last Minute braucht 42 Suchen (≈ 20 s).
+- Die Knöpfe auf der Seite (Last Minute, Zwischenstopps „Top 6“, „Zeitraum mit Google aktualisieren“) nutzen denselben Weg; Last Minute braucht 42 Suchen (≈ 20 s).
 - Leitet Google um (Cookie-Zustimmung, Roboter-Prüfung) oder bremst, hört der Lauf auf und pausiert 1–3 Stunden. Nichts davon wird umgangen.
 - **Datenstand** (Startseite oben + „So funktioniert's“): je Bereich, wie viel Prozent der Suchen×Tage höchstens 1 Tag / 1 Woche / 2 Wochen alt sind, und je Quelle, wann sie zuletzt geliefert hat (Ortszeit).
+
+### Zwischenstopps gebündelt, gebremste Seiten (30.12.2026)
+
+- Der Sammler fragt Zwischenstopps und Multistopp gebündelt ab: {Hamburg, Lübeck, Gran Canaria, Mallorca} → 7 Stopp-Flughäfen und zurück (Art `zw`). Das sind **24 statt 56 Suchen je Abflugtag**, alle 363 benötigten Strecken bleiben abgedeckt. Kein Flughafen steht auf beiden Seiten einer Suche – sonst lässt Google die Flüge dorthin weg (getestet: 7 Städte → {…, Mallorca} lieferte 49 statt 114 Flüge).
+- Google antwortet beim Bremsen manchmal mit einer kurzen Seite ohne Flüge (`[[…],[[8,…]]]`). Die zählt nie als „kein Flug“: 6–10 s warten, bis zu 3× neu versuchen; bleiben 3 Seiten gebremst, pausiert der Lauf 2 Stunden.
+- „Kein Flug“ speichert die Inbox nur für Strecken, die der Radar braucht.
+

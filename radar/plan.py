@@ -3,7 +3,8 @@ import math
 from datetime import datetime, timedelta
 from . import config as C
 
-HORIZON = {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT, "hop": C.H_HOP, "lm": C.H_LM}
+HORIZON = {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT, "hop": C.H_HOP, "lm": C.H_LM,
+           "zw": max(C.H_RET, C.H_OUT, C.H_HOP)}
 
 
 def _chunks(xs, n=C.CHUNK):
@@ -84,13 +85,13 @@ def queue(G, px, today, now, budget):
     return [x[3] for x in sel], sum(1 for x in items if x[0])
 
 
-def _gage(px, o, d, day, now, sdone=None):
+def _gage(px, o, d, day, now, sdone=None, need=None):
     """Alter der neuesten Google-Daten: Suchseite g (auch „kein Flug“), Kalender s/b, von SerpApi geprüfte Tage.
-    Das älteste Paar der Suche zählt; nie geprüft = ∞."""
+    Das älteste Paar der Suche zählt (need: nur diese Paare); nie geprüft = ∞."""
     worst = 0.0
     for a in o:
         for b in d:
-            if a == b:
+            if a == b or (need is not None and (a, b) not in need):
                 continue
             e = px.get(f"{a}-{b}|{day}", {})
             ts = [x[0] for k in ("g", "s", "b") if (x := e.get(k)) and (k == "g" or x[1])]
@@ -109,7 +110,31 @@ def _sam_iv(kind, lead):
     return C.SAM_FRESH[kind][-1][1]
 
 
-def sam_jobs(G, px, today, now, sdone=None, limit=C.SAM_LIST):
+def sam_groups(G, hubs):
+    """Suchen für den Browser-Sammler: Zwischenstopps + Multistopp gebündelt (Art „zw“) –
+    {Hamburg, Lübeck, Gran Canaria, Zweitziele} → 7 Stopp-Flughäfen und zurück. Kein Flughafen auf beiden Seiten
+    einer Suche (sonst lässt Google die Flüge dorthin weg). → (Gruppen, benötigte Paare)"""
+    P2 = {"out", "ret", "hop"}
+    need = {(a, b) for k, o, d in G if k in P2 for a in o for b in d if a != b}
+    ends = [C.HOME, *C.ALT_HOME, C.DEST, *C.HOPS]
+    rank = {a: i for i, h in enumerate(hubs) for a in h["airports"]}
+    mid = sorted({x for p in need for x in p} - set(ends), key=lambda a: (rank.get(a, 999), a))
+    out = [g for g in G if g[0] not in P2]
+    for c in _chunks(mid):
+        o = tuple(a for a in ends if any((a, h) in need for h in c))
+        d = tuple(b for b in ends if any((h, b) in need for h in c))
+        if o:
+            out.append(("zw", o, c))
+        if d:
+            out.append(("zw", c, d))
+    for a in ends:                                            # z. B. Hamburg ⇄ Mallorca
+        d = tuple(b for b in ends if (a, b) in need)
+        if d:
+            out.append(("zw", (a,), d))
+    return out, need
+
+
+def sam_jobs(G, px, today, now, sdone=None, need=None, limit=C.SAM_LIST):
     """Auftragsliste für den Browser-Sammler → [[art, "von,…", "nach,…", tag, intervall_h]], streng nach Priorität:
     1 Hamburg ⇄ Gran Canaria direkt · 2 Zwischenstopps + Multistopp · 3 Rest; innerhalb: am stärksten überfällig, nahe Tage zuerst."""
     items = []
@@ -117,7 +142,7 @@ def sam_jobs(G, px, today, now, sdone=None, limit=C.SAM_LIST):
         for lead in range(1, HORIZON[kind] + 1):
             day = (today + timedelta(days=lead)).isoformat()
             iv = _sam_iv(kind, lead)
-            od = _gage(px, o, d, day, now, sdone) / iv
+            od = _gage(px, o, d, day, now, sdone, need if kind == "zw" else None) / iv
             if od < 0.8:
                 continue
             lf = 1.5 if lead <= 30 else 1.2 if lead <= 90 else 1.0

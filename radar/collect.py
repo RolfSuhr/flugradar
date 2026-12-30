@@ -4,7 +4,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from . import config as C, eurostat, google, holidays, inbox, plan, routes, ryanair, serp, tp, explore
+from . import config as C, eurostat, google, holidays, inbox, plan, routes, ryanair, serp, tp
 from .store import State, append_run, now_iso, read_runs, write_obs
 
 
@@ -194,12 +194,6 @@ def main():
                     d0 += timedelta(days=1)
         serp.run(G, st, rows, ts, today, stats, google_ok=stats.get("outage") is False, hol=sh)
         print(f"[serpapi] {stats.get('serp')}")
-        # Entdecken: alle Ziele ab den Flughäfen rund um Kiel + Umsteigepreise Gran Canaria (eigener Topf, kostenlos)
-        try:
-            explore.run(store, today, stats)
-        except Exception as e:
-            stats["explore"] = {"err": str(e)[:200]}
-        print(f"[entdecken] {stats.get('explore')}")
         if a.debug:
             _debug(store, today)
     except Exception:

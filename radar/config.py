@@ -33,9 +33,10 @@ SAM_FRESH = {
     "out": [(30, 3), (60, 5), (999, 10)],
     "ret": [(30, 3), (60, 5), (999, 10)],
     "hop": [(30, 3), (60, 5), (999, 10)],
+    "zw": [(30, 3), (60, 5), (999, 10)],     # gebündelte Zwischenstopp-/Multistopp-Suchen des Sammlers
     "lm": [(7, 0.5), (21, 1)],
 }
-SAM_PRIO = {"direct": 1, "out": 2, "ret": 2, "hop": 2, "lm": 3}
+SAM_PRIO = {"direct": 1, "out": 2, "ret": 2, "hop": 2, "zw": 2, "lm": 3}
 SAM_LIST = 2000                 # Einträge in data/sammler_jobs.json
 MIN_SHARE = 0.15         # jede Art mit fälligen Abfragen bekommt mind. 15 % eines Laufs (keine verhungert)
 
@@ -59,12 +60,6 @@ KIEL = {
     "BLL": [["Bus nach Vejle + Bahn über Flensburg", 290, 40, 80, 0]],
 }
 
-# Entdecken („Überall“ in der Flugsuche, kostenlos): alle Ziele je Monat ab den Flughäfen rund um Kiel + Gran Canaria
-EXPLORE_FROM = ["HAM", "LBC", "BRE", "HAJ", "BER", "CPH", "BLL", "LPA"]
-EXPLORE_MONTHS = 6
-# Tagespreise inkl. Umstieg (Flugsuche „Alle Flüge“ auch ohne Browser-Erweiterung)
-ANY_ROUTES = [("HAM", "LPA"), ("LPA", "HAM"), ("LBC", "LPA"), ("LPA", "LBC")]
-ANY_MONTHS = 11
 
 # Strecken, die im Routen-Datensatz noch fehlen (Ryanair ab 30.03.2027)
 EXTRA_ROUTES = [("ALC", "LBC", "Ryanair"), ("LBC", "ALC", "Ryanair")]

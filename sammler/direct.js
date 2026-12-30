@@ -27,12 +27,14 @@ function ds1(html){
   const k=html.search(/key:\s*'ds:1'/);if(k<0)return null;
   const a=html.indexOf('data:',k),b=a<0?-1:html.indexOf(', sideChannel',a);if(b<0)return null;
   const blob=html.slice(a+5,b);if(/ErrorResponse/.test(blob))return {throttle:true};
-  try{const x=JSON.parse(blob);return Array.isArray(x)?{inner:x}:null}catch(e){return null}
+  // echte Ergebnisseite: langes Array (~30 Felder); kurze Antwort [[…],[[8,…]]] = Google bremst → nie „kein Flug“
+  try{const x=JSON.parse(blob);return !Array.isArray(x)?null:x.length<10?{throttle:true}:{inner:x}}catch(e){return null}
 }
 
-let noTfu=false, throttled=0, fetched=0;
+let noTfu=false, hard=0;   // hard: Seiten, die auch nach Wartezeit gebremst blieben
 async function gPage(os,ds,day,ns=true){
-  for(let k=0;k<3;k++){
+  let soft=0;
+  for(let k=0;k<6;k++){
     let r;
     // redirect: manual – jede Umleitung (Cookie-Zustimmung, Roboter-Prüfung, „nicht unterstützt“) beendet den Lauf
     try{r=await fetch(gUrl(os,ds,day,ns,!noTfu),{credentials:'include',cache:'no-store',redirect:'manual'})}
@@ -41,9 +43,10 @@ async function gPage(os,ds,day,ns=true){
       throw new Stop('Google leitet die Abfrage um – meist fehlt die Cookie-Zustimmung oder Google prüft auf Roboter. Bitte einmal google.com/travel/flights in Chrome öffnen',3);
     if(r.status===429)throw new Stop('Google bremst die Abrufe (429)',3);
     if(!r.ok){if(k>=1)throw new Error(`Google antwortet mit ${r.status}`);await sleep(1500);continue}
-    fetched++;const h=await readDs1(r),x=ds1(h);
+    const h=await readDs1(r),x=ds1(h);
     if(x?.inner)return x.inner;
-    if(x?.throttle){if(++throttled>=3&&throttled>=fetched*0.1)throw new Stop('Google bremst die Abrufe',2);await sleep(2500+Math.random()*2500);continue}
+    // gebremst: 6–10 s warten, bis zu 3× neu versuchen; bleibt es dabei, zählt die Seite als „hart gebremst“ (3 → Pause)
+    if(x?.throttle){if(++soft>=3){if(++hard>=3)throw new Stop('Google bremst die Abrufe',2);throw new Error('Google bremst – diese Seite beim nächsten Lauf')}await sleep(6000+Math.random()*4000);continue}
     if(!noTfu){noTfu=true;continue}                 // ohne den Zusatz „alle Flüge“ noch einmal
     if(k>=1)throw new Error('Seite ohne Flugdaten');
     await sleep(1000);
@@ -64,7 +67,7 @@ async function gJob(j){
 
 // Mehrere Aufträge, 3 gleichzeitig, kleine Pausen dazwischen; Stop beendet alles
 async function gPool(jobs,onEach,par=3,gap=[250,900]){
-  let i=0,stop=null;const res=new Array(jobs.length);throttled=0;fetched=0;
+  let i=0,stop=null;const res=new Array(jobs.length);hard=0;
   const worker=async()=>{while(!stop&&i<jobs.length){const k=i++;
     try{res[k]=await gJob(jobs[k])}catch(e){if(e instanceof Stop){stop=e;break}res[k]={err:String(e?.message||e)}}
     if(k>=5&&!stop&&res.slice(0,6).every(r=>r?.err)){stop=new Stop(`Google liefert keine Daten (${res[0].err})`,1);break}
@@ -109,10 +112,10 @@ async function runAuto(why){
   if(!jobs.length){await log('Automatik: alles aktuell');return {ok:true,n:0}}
   running=true;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000),t0=Date.now();
   try{
-    const {res,stop}=await gPool(jobs,null,2,[400,1200]);
+    const {res,stop}=await gPool(jobs,null,2,[800,2000]);
     const okI=res.map((r,i)=>r&&!r.err?i:-1).filter(i=>i>=0);
     const ok=okI.map(i=>{done[jobs[i].key]=now;return res[i]});
-    const P={direct:1,out:2,ret:2,hop:2,lm:3},cnt={1:0,2:0,3:0},err=res.filter(r=>r?.err).length;
+    const P={direct:1,out:2,ret:2,hop:2,zw:2,lm:3},cnt={1:0,2:0,3:0},err=res.filter(r=>r?.err).length;
     for(const i of okI)cnt[P[jobs[i].k]||3]++;
     let sent=0,serr='';
     try{sent=await sendPg(ok.map(r=>({o:r.o,d:r.d,day:r.day,f:r.f,ins:r.ins})))}catch(e){serr=String(e?.message||e)}
