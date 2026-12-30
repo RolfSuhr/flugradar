@@ -37,7 +37,7 @@ SAM_FRESH = {
     "lm": [(7, 0.5), (21, 1)],
 }
 SAM_PRIO = {"direct": 1, "out": 2, "ret": 2, "hop": 2, "zw": 2, "lm": 3}
-SAM_LIST = 2000                 # Einträge in data/sammler_jobs.json
+SAM_LIST = 6000                 # Einträge in data/sammler_jobs.json
 MIN_SHARE = 0.15         # jede Art mit fälligen Abfragen bekommt mind. 15 % eines Laufs (keine verhungert)
 
 NIGHTS = (2, 5)           # Nächte am Zwischenstopp

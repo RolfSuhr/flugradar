@@ -1,11 +1,10 @@
 <!doctype html><html lang="de"><meta charset="utf-8"><title>Flugradar-Sammler</title>
 <style>body{font:14px system-ui,sans-serif;width:340px;margin:12px;color:#1d2b36}h1{font-size:16px;margin:0 0 8px}
 .k{color:#5b6b78;font-size:12px}ul{padding-left:16px;margin:6px 0}li{margin:3px 0}button{border:0;border-radius:8px;padding:8px 12px;background:#1f7a8c;color:#fff;cursor:pointer}
-.bad{color:#b3261e}.ok{color:#1b7a3a}a{color:#1f7a8c}</style>
+button:disabled{opacity:.6;cursor:default}.bad{color:#b3261e}.ok{color:#1b7a3a}a{color:#1f7a8c}</style>
 <h1>Flugradar-Sammler</h1>
 <div id="st"></div>
-<p class="k">Holt 1× täglich von selbst Google-Preise für deinen Radar – ohne Tabs. Reihenfolge: Hamburg ⇄ Gran Canaria direkt, Zwischenstopps + Multistopp, Rest. Was du selbst in Google Flights ansiehst, geht auch mit.</p>
-<p><button id="catch">Alles nachholen</button> <span class="k">Direktflüge + Zwischenstopps der nächsten 2 Monate – läuft langsam im Hintergrund (2–3 Stunden, rund 400 MB), damit Google nicht bremst. Bremst Google doch, macht er Pause und danach von selbst weiter. Chrome offen lassen, das Fenster hier darf zu.</span></p>
-<p><button id="run">Jetzt aktualisieren</button> <a href="options.html" target="_blank">Einstellungen</a> · <a href="https://rolfsuhr.github.io/flugradar/" target="_blank">Radar öffnen</a></p>
+<p><button id="run">Jetzt alles holen</button> <a href="options.html" target="_blank">Einstellungen</a> · <a href="https://rolfsuhr.github.io/flugradar/" target="_blank">Radar öffnen</a></p>
+<p class="k">Holt mit voller Geschwindigkeit alles, was fällig ist – erst Hamburg ⇄ Gran Canaria direkt, dann Zwischenstopps + Multistopp, dann der Rest. Bremst Google, macht er eine Pause und danach von selbst weiter. Läuft automatisch, solange Chrome offen ist; dieses Fenster darf zu.</p>
 <div class="k">Letzte Ereignisse</div><ul id="log"></ul>
 <script src="popup.js"></script></html>
