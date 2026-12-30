@@ -98,7 +98,8 @@ Der Reiter „Flugsuche“ (beliebige Strecken, „Überall“, alle Flüge mit 
   - Abschnitte von bis zu 12 Min., dann Lieferung an den Radar und nach 30 s weiter.
   - „Live bei Google prüfen“ auf der Seite hat Vorrang: die Automatik hält nach der laufenden Seite an und macht danach weiter.
   - Jede Lieferung bringt Messwerte mit (Tempo, Obergrenze, Bremsereignisse). Der Radar legt sie in `meta/sammler_diag.jsonl` ab; die Info-Seite zeigt Tempo, Seiten und Bremsungen der letzten 24 Std.
-  - Test gegen ein nachgebautes Google mit Topf-Bremse (zeitlich verkürzt): nach zwei Bremsungen bei 94 % der Grenze eingependelt; „noch gesperrt“ kostet 1 Abfrage.
+  - Test gegen ein nachgebautes Google mit Topf-Bremse (420 s, verkürzt): zwei Bremsungen, im Schnitt 72 % der Grenze. Ob er sich danach einpendelt, zeigte der Test nicht.
+  - **1.3.1: fester Takt, 1 Seite alle 3 s, kein Hochtasten.** Nachgerechnet hätte 1.3.0 nach rund 1 Std. gebremst: ein voller Topf verdeckt lange, dass das Tempo zu hoch ist. Die Topf-Werte (57–129 Seiten, 0,57–0,81/s) sind nur eine Annahme aus zwei Messungen. Pausen 15 → 30 → 60 → 120 Min. mit je einer Kontrollabfrage messen die Erholzeit.
   - Umgangen wird die Bremse nicht: keine wechselnden IPs, kein VPN, keine gelöschten Cookies. Der Sammler bleibt unter Googles Grenze. Knopf „Jetzt alles holen“ im Fenster der Erweiterung.
 
 ### SerpApi: Kontingent bis zum letzten Abruf nutzen (30.12.2026)

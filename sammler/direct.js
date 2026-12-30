@@ -79,15 +79,15 @@ async function gPool(jobs,onEach,par=3,gap=[250,900]){
 
 // Takt „knapp unter der Bremse“ (Messung 29./30.12.: gebremst nach ~300 Seiten bei 1/s, nach ~100–180 bei ~2/s,
 // danach 1–2 Std. Sperre → wie ein Topf mit ~100 Seiten, der sich mit ~0,6/s nachfüllt; darunter bremst Google nicht).
-// - eine Seite nach der anderen, Start 1 Seite je 2 s
-// - je 10 Min. ohne Bremse +10 % (auch über Abschnitte hinweg), nie über die gemerkte Obergrenze
+// - eine Seite nach der anderen, fester Takt 1 Seite je 3 s = Deckel (reicht: 3.840 Suchen in gut 3 Std.) – kein Hochtasten
+// - nur nach einer Bremse gesenkt; dann je 10 Min. ohne Bremse +10 % zurück bis zur gemerkten Obergrenze
 // - neue Bremse (nach guten Seiten): Obergrenze = 85 % des Tempos, bei dem es passierte; Tempo −40 %; 2 Min. Ruhe
-//   → nächste Seite wieder gebremst: Lauf endet (Pause 30 → 60 → 120 Min.); 429/Umleitung: Lauf endet sofort
+//   → nächste Seite wieder gebremst: Lauf endet (Pause 15 → 30 → 60 → 120 Min.); 429/Umleitung: Lauf endet sofort
 // - noch gesperrt (erste Seite nach der Pause gebremst): nur 1 Abfrage, Tempo bleibt – eine laufende Sperre sagt nichts übers Tempo
 // - 24 Std. ohne Bremse: Obergrenze +5 %, damit der Sammler das Maximum wiederfindet
 // brk: [Zeit ms, Art, Tempo/s, Seiten im Abschnitt, Sek. im Abschnitt]
 //   Art 1 = neue Bremse · 2 = danach weiter gebremst → Halt · 3 = 429/Umleitung · 4 = noch gesperrt · 5 = keine Daten (kein Bremsen)
-let R0=0.5, RMIN=0.05, RMAX=1, UP_MIN=10, COOL=120000, SEG=600, SEG_MS=12*6e4, preempt=false, wantResume=false;
+let R0=1/3, RMIN=0.05, RMAX=1/3, UP_MIN=10, COOL=120000, SEG=600, SEG_MS=12*6e4, preempt=false, wantResume=false;
 const nap=async ms=>{const e=Date.now()+ms;while(!preempt&&Date.now()<e)await sleep(Math.min(250,e-Date.now()))};
 function slow(T){T.ceil=Math.max(RMIN,T.rate*0.85);T.rate=Math.max(RMIN,T.rate*0.6);T.up=T.brk=Date.now()}
 async function gDrip(jobs,T,brk){
@@ -120,8 +120,8 @@ async function sendPg(pg,diag){
 const pairsOf=r=>r.o.reduce((s,a)=>s+r.d.filter(b=>b!==a).length,0);
 
 // Automatik: Abschnitte von bis zu 300 Seiten bzw. 12 Min. im Takt (gDrip), danach nach 30 s sofort weiter.
-// Bremst Google hart: 30 → 60 → 120 Min. Pause. Neu geprüft wird außerdem alle 3 Std. und beim Chrome-Start.
-const PAUSE_MIN=[30,60,120];
+// Bremst Google hart: 15 → 30 → 60 → 120 Min. Pause, danach je 1 Kontrollabfrage (misst die Erholzeit). Neu geprüft wird außerdem alle 3 Std. und beim Chrome-Start.
+const PAUSE_MIN=[15,30,60,120];
 async function planAuto(first){
   const {auto=1}=await chrome.storage.local.get('auto');
   await chrome.alarms.clear('auto');
@@ -140,7 +140,7 @@ async function runAll(why){
   running=true;preempt=false;wantResume=false;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000),t0=Date.now(),P={direct:1,out:2,ret:2,hop:2,zw:2,lm:3},cnt={1:0,2:0,3:0};
   let pages=0,routes=0,part=0,stop=null,serr='',more=false,tried=0;
   const st0=await chrome.storage.local.get({tempo:null,brk:[]}),brk=st0.brk.slice(-200),nb=brk.length,t1=Date.now();
-  const T={rate:R0,ceil:RMAX,up:t1,cup:t1,ok:t1,brk:0,...(st0.tempo||{})};                 // Tempo, Obergrenze, Zeitpunkte
+  const T={rate:R0,ceil:RMAX,up:t1,cup:t1,ok:t1,brk:0,...(st0.tempo||{})};T.ceil=Math.min(T.ceil,RMAX);                 // Tempo, Obergrenze, Zeitpunkte
   if(t1-Math.max(T.brk,T.cup)>864e5){T.ceil=Math.min(RMAX,T.ceil*1.05);T.cup=t1}           // 24 Std. ohne Bremse
   await chrome.storage.local.set({busy:{what:why==='Knopf'?'Abruf':'Automatik',t0,pages:0}});
   try{
