@@ -82,3 +82,53 @@ def queue(G, px, today, now, budget):
         picked.add(i)
     sel = sorted((items[i] for i in picked), key=key, reverse=True)[:budget]
     return [x[3] for x in sel], sum(1 for x in items if x[0])
+
+
+def _gage(px, o, d, day, now):
+    """Alter der neuesten Google-Daten (Suchseite g – auch „kein Flug“ –, Kalender s/b); das älteste Paar zählt."""
+    worst = 0.0
+    for a in o:
+        for b in d:
+            if a == b:
+                continue
+            e = px.get(f"{a}-{b}|{day}", {})
+            ts = [x[0] for k in ("g", "s", "b") if (x := e.get(k)) and (k == "g" or x[1])]
+            if not ts:
+                return math.inf
+            worst = max(worst, (now - datetime.strptime(max(ts), "%Y-%m-%dT%H:%MZ")).total_seconds() / 86400)
+    return worst
+
+
+def _sam_iv(kind, lead):
+    for upto, iv in C.SAM_FRESH[kind]:
+        if lead <= upto:
+            return iv
+    return C.SAM_FRESH[kind][-1][1]
+
+
+def sam_jobs(G, px, today, now, limit=C.SAM_LIST):
+    """Auftragsliste für den Browser-Sammler → [[art, "von,…", "nach,…", tag, intervall_h]].
+    Zwischenstopps (Hin- und Rückweg über eine Stadt) zuerst, nahe Tage vor fernen; jeder 10. Platz für den Rest."""
+    zw, rest = [], []
+    for kind, o, d in G:
+        for lead in range(1, min(HORIZON[kind], C.SAM_H.get(kind, 999)) + 1):
+            day = (today + timedelta(days=lead)).isoformat()
+            iv = _sam_iv(kind, lead)
+            od = _gage(px, o, d, day, now) / iv
+            if od < 0.8:
+                continue
+            lf = 1.5 if lead <= 30 else 1.2 if lead <= 90 else 1.0
+            sc = min(od, 6.0) * lf * (1 if kind in ("out", "ret") else C.SAM_REST_W.get(kind, 1))
+            item = (sc, -lead, [kind, ",".join(o), ",".join(d), day, round(iv * 24)])
+            (zw if kind in ("out", "ret") else rest).append(item)
+    zw.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    rest.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    out, i, j = [], 0, 0
+    while len(out) < limit and (i < len(zw) or j < len(rest)):
+        if j < len(rest) and (i >= len(zw) or len(out) % 10 == 9):
+            out.append(rest[j][2])
+            j += 1
+        else:
+            out.append(zw[i][2])
+            i += 1
+    return out

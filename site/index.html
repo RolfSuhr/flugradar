@@ -525,7 +525,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
     <h2>Datenstand</h2>
     <div class="stat" id="stats"></div>
     <p class="mini" id="health"></p>
-    <p class="mini">Browser-Sammler (Chrome am Computer): Preise, die du in Google Flights ansiehst, landen automatisch im Radar. In der Flugsuche holt „Live bei Google prüfen“ auch alle Verbindungen mit Umstieg. <a href="flugradar-sammler.zip">Erweiterung herunterladen</a> · Einrichtung steht im README.</p>
+    <p class="mini">Browser-Sammler (Chrome am Computer): Ab Version 1.1 lädt er Google-Flights-Suchseiten selbst – ohne Tabs – und holt alle paar Stunden automatisch die ältesten Preise nach, zuerst die Zwischenstopps Hamburg ⇄ Gran Canaria, dann Last Minute und den Rest. Die Preise kommen von dort, wo dein Chrome läuft, deshalb sperrt Google sie nicht. Was du selbst in Google Flights ansiehst, geht auch mit. <a href="flugradar-sammler.zip">Erweiterung herunterladen</a> · Einrichtung steht im README.</p>
     <div class="links"><a href="backup/flugradar-backup.zip" download>Backup herunterladen (Code, Daten, fertige Webseite)</a></div>
     <p class="mini">Wird bei jedem Lauf neu erstellt. Die Anleitung im Paket erklärt, wie der Radar auf einem anderen GitHub-Konto, einem eigenen Rechner oder Webspace weiterläuft.</p>
   </div>
@@ -582,13 +582,15 @@ const SAM=()=>document.documentElement.dataset.sammler==='1';
 const SAMV=()=>document.documentElement.dataset.sammlerV||'0';         // ab 1.0.3 gesetzt
 const vge=(a,b)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0);return true};
 const samAll=()=>SAM()&&vge(SAMV(),'1.0.3');                            // kann Verbindungen mit Umstieg
+const samFast=()=>SAM()&&vge(SAMV(),'1.1.0');                           // lädt Google-Seiten selbst, ohne Tab
 let SAMLATEST=null, samT=null, samAllRun=false;   // samAllRun: Auftrag lief mit „alle Flüge“
 function samJobs(pairs,from,to){const J=[];
+  if(samFast()){for(let x=from;x<=to&&J.length<120;x=add(x,1))for(const [o,d] of pairs)J.push({o:[o],d:[d],day:x,label:`${city(o)} → ${city(d)} ${fD(x)}`});return J.slice(0,120)}
   for(const [o,d] of pairs){let x=from;while(x<=to){J.push({url:gLink([o],[d],x,1),label:`${o} → ${d} ab ${fD(x)}`});x=add(x,60)}}
   return J.slice(0,12)}
 function samRun(jobs,all=false){if(!SAM()||!jobs.length)return;samAllRun=all;
   let b=document.getElementById('samBox');if(!b){b=document.createElement('div');b.id='samBox';document.body.append(b)}
-  b.hidden=false;b.onclick=()=>b.hidden=true;b.textContent=`Öffne Google Flights … 0/${jobs.length}`;
+  b.hidden=false;b.onclick=()=>b.hidden=true;b.textContent=`${jobs[0]?.o?'Frage Google Flights ab':'Öffne Google Flights'} … 0/${jobs.length}`;
   clearTimeout(samT);samT=setTimeout(()=>{b.hidden=false;b.textContent='✗ Keine Antwort vom Browser-Sammler. Bitte diese Seite einmal neu laden (F5) – nach einem Update der Erweiterung ist das nötig.'},8000);
   postMessage({__frj:1,jobs},location.origin)}
 addEventListener('message',e=>{const d=e.data,b=document.getElementById('samBox');if(e.source!==window||!d||d.__frp!==1||!b)return;
@@ -1031,7 +1033,7 @@ function gsResults(){
   const ins=adv?.t?`${sig(adv)} ${GS.all?'<b>Nonstop:</b> ':''}${esc(adv.t)}`:lv?`Die ${GS.all?'Nonstop-':''}Preise sind derzeit <b>${lv.k}</b> für diese Strecke – üblich sind ${fP(lv.lo)} bis ${fP(lv.hi)}.`:'';
   const saved=WL().some(x=>wKey(x)===wKey({kind:'suche',F:GS}));
   const live=SAM()?`<button type="button" class="btn mbtn" data-gslive="1">Live bei Google prüfen${GS.all&&samAll()?' (alle Flüge)':''}</button>`:`<a class="btn ghost mbtn" style="text-decoration:none;display:inline-flex;align-items:center" href="${gLink(os,ds,a,pax,!GS.all)}" target="_blank" rel="noopener">Bei Google Flights ansehen ↗</a>`;
-  const upd=SAM()&&SAMLATEST&&!vge(SAMV(),SAMLATEST)?`<div class="gsins"><span>🧩</span><span><b>Neue Version des Browser-Sammlers (${esc(SAMLATEST)})</b> – lädt jetzt auch alle Verbindungen mit Umstieg. <a href="flugradar-sammler.zip">Herunterladen</a>, entpacken, die Dateien in den bisherigen Ordner kopieren und unter chrome://extensions bei der Erweiterung auf „Neu laden“ tippen. Danach diese Seite neu laden.</span></div>`:'';
+  const upd=SAM()&&SAMLATEST&&!vge(SAMV(),SAMLATEST)?`<div class="gsins"><span>🧩</span><span><b>Neue Version des Browser-Sammlers (${esc(SAMLATEST)})</b> – holt die Preise jetzt ohne Tabs und automatisch im Hintergrund, Zwischenstopps zuerst. <a href="flugradar-sammler.zip">Herunterladen</a>, entpacken, die Dateien in den bisherigen Ordner kopieren und unter chrome://extensions bei der Erweiterung auf „Neu laden“ tippen. Danach diese Seite neu laden.</span></div>`:'';
   const anyLive=out.live||back?.live;
   const note=GS.all&&!anyLive?`<div class="gsnote">✈️ <b>Verbindungen mit Umstieg:</b> ${out.av||back?.av?'Die günstigste laut Aviasales steht oben, falls billiger als nonstop. ':''}${SAM()?(samAll()?'Tippe auf „Live bei Google prüfen (alle Flüge)“ – dann stehen hier alle Flüge wie bei Google.':'kommen mit der neuen Version des Browser-Sammlers (siehe oben).')
     :`<a href="${gLink(os,ds,a,pax,false)}" target="_blank" rel="noopener">alle Flüge bei Google Flights ansehen ↗</a> – direkt hier geht das mit dem Browser-Sammler (Chrome am Computer).`} Der Radar selbst sammelt Umsteigepreise nur für Hamburg/Lübeck ⇄ Gran Canaria.</div>`:'';
@@ -1075,8 +1077,9 @@ $('#gsRes').addEventListener('click',e=>{
   const t=e.target.closest('[data-gt]');if(t){gsTab=t.dataset.gt;gsResults();return}
   const g=e.target.closest('[data-ga]');if(g){GS.a=g.dataset.ga;GS.b=g.dataset.gb;renderSuche();return}
   if(e.target.closest('[data-gslive]')){const ns=!GS.all||!samAll(),tag=ns?'':' · alle Flüge';
-    const J=[{url:gLink(GS.os,GS.ds,GS.a,1,ns),label:`${apLabel(GS.os)} → ${apLabel(GS.ds)} ${fD(GS.a)}${tag}`}];
-    if(GS.rt)J.push({url:gLink(GS.ds,GS.os,GS.b,1,ns),label:`${apLabel(GS.ds)} → ${apLabel(GS.os)} ${fD(GS.b)}${tag}`});samRun(J,!ns);return}
+    const job=(os,ds,day)=>samFast()?{o:os.slice(0,7),d:ds.slice(0,7),day,all:!ns}:{url:gLink(os,ds,day,1,ns)};
+    const J=[{...job(GS.os,GS.ds,GS.a),label:`${apLabel(GS.os)} → ${apLabel(GS.ds)} ${fD(GS.a)}${tag}`}];
+    if(GS.rt)J.push({...job(GS.ds,GS.os,GS.b),label:`${apLabel(GS.ds)} → ${apLabel(GS.os)} ${fD(GS.b)}${tag}`});samRun(J,!ns);return}
   const mo=e.target.closest('[data-gsmore]');if(mo){gsMore[mo.dataset.gsmore]=1;gsResults();return}
   const xm=e.target.closest('[data-gxm]');if(xm){gsXM=xm.dataset.gxm;gsXN=40;gsResults();return}
   if(e.target.closest('[data-gxn]')){gsXN=1e4;gsResults();return}
@@ -1433,12 +1436,15 @@ function lmFacts(){const el=$('#lmFacts'),M=D.model||{},S=M.lm||{},F=(M.flow||[]
   const ft=F.map(f=>{const g=(x,lab)=>x?.with&&x?.against?`${lab} gegen den Strom ${fP(x.against)} statt ${fP(x.with)}`:'';
     return `<li><b>${esc(f.name)}</b> (${fD(f.from)}–${fD(f.to)}): ${[g(f.out,'Hinflug'),g(f.ret,'Rückflug')].filter(Boolean).join(' · ')} (Mittel der aktuellen Preise)</li>`}).join('');
   const all=[...(D.lm?.aps||[])].flatMap(a=>[[D.dest,a],[a,D.dest]]);
-  const btn=SAM()?`<button type="button" class="btn mbtn" data-samj='${esc(JSON.stringify(samJobs(all,add(D.today,1),add(D.today,21))))}'>Alle Last-Minute-Strecken jetzt bei Google prüfen (≈ 4 Min.)</button>`:'';
+  const aps=[...(D.lm?.aps||[])].slice(0,7);
+  const lmJ=samFast()?Array.from({length:21},(_,i)=>add(D.today,i+1)).flatMap(day=>[{o:[D.dest],d:aps,day,label:`Gran Canaria → Kiel-Umland ${fD(day)}`},{o:aps,d:[D.dest],day,label:`Kiel-Umland → Gran Canaria ${fD(day)}`}])
+    :samJobs(all,add(D.today,1),add(D.today,21));
+  const btn=SAM()?`<button type="button" class="btn mbtn" data-samj='${esc(JSON.stringify(lmJ))}'>Alle Last-Minute-Strecken jetzt bei Google prüfen (≈ ${samFast()?'20 Sek.':'4 Min.'})</button>`:'';
   el.hidden=!(st(OUT(),'')||ft||btn);
   el.innerHTML=`<h2>Kurz vor Abflug: was der Radar bisher gesehen hat</h2>
     ${st(OUT(),'x')||st(RET(),'x')?`<ul class="mini" style="padding-left:18px;margin:6px 0">${st(OUT(),`Hamburg → Gran Canaria`)}${st(RET(),`Gran Canaria → Hamburg`)}</ul><p class="mini">Nur abgeflogene Tage aus den letzten Wochen – noch wenig Erfahrung, deshalb keine Prognose. Wer flexibel ist, schaut in den letzten 2 Wochen täglich; wer fest plant, bucht vorher – Flüge können ausbuchen.</p>`:''}
     ${ft?`<h3 style="margin:12px 0 4px">Gegen den Ferienstrom fliegen</h3><ul class="mini" style="padding-left:18px;margin:4px 0">${ft}</ul><p class="mini">Mit dem Strom = hin zum Ferienbeginn, zurück zum Ferienende. Gegen den Strom (hin am Ende, zurück am Anfang) sind Flüge meist deutlich günstiger – so wie Hamburg → Gran Canaria an Neujahr.</p>`:''}
-    ${btn?`<div class="row" style="margin-top:8px">${btn}</div><p class="mini">Öffnet nacheinander kurz Google Flights für alle ${all.length} Strecken (nächste 3 Wochen) – die Preise landen im Radar.</p>`:''}`}
+    ${btn?`<div class="row" style="margin-top:8px">${btn}</div><p class="mini">${samFast()?`Fragt Google Flights für alle ${all.length} Strecken der nächsten 3 Wochen ab (42 Suchen, ohne Tabs)`:`Öffnet nacheinander kurz Google Flights für alle ${all.length} Strecken (nächste 3 Wochen)`} – die Preise landen im Radar.</p>`:''}`}
 async function renderLM(){
   $$('#lmDir button').forEach(b=>b.classList.toggle('on',b.dataset.v===lmDir));
   const aps=D.lm?.aps||Object.keys(LMN);if(!lmAp.size)aps.forEach(a=>lmAp.add(a));
@@ -1529,8 +1535,10 @@ async function renderStops(){
   const max=rows.length?rows[rows.length-1][0].tot:1;
   $('#sInfo').textContent=rows.length?`${rows.length} Varianten mit Preisen im Zeitraum · Preis pro Person für alle Teilstrecken (Zug/Fähre als Richtwert) · Vergleich: Direktflug am Tag ${sDir==='ret'?'des Abflugs von':'der Ankunft auf'} Gran Canaria`:'';
   if(SAM()&&rows.length){const seen=new Set(),J=[];
-    for(const xs of rows.slice(0,6))for(const q of xs[0].parts)if(q.t==='f'&&!seen.has(q.o+q.d)){seen.add(q.o+q.d);J.push({url:gLink([q.o],[q.d],q.day,1),label:`${city(q.o)} → ${city(q.d)} ab ${fD(q.day)}`})}
-    $('#sInfo').insertAdjacentHTML('beforeend',` <button type="button" class="btn ghost mbtn" data-samj="${esc(JSON.stringify(J.slice(0,12)))}">Top 6 mit Google aktualisieren (${Math.min(J.length,12)} Seiten)</button>`)}
+    const fast=samFast(),mx=fast?30:12;
+    for(const xs of rows.slice(0,6))for(const q of xs[0].parts)if(q.t==='f'&&!seen.has(q.o+q.d+(fast?q.day:''))){seen.add(q.o+q.d+(fast?q.day:''));
+      J.push(fast?{o:[q.o],d:[q.d],day:q.day,label:`${city(q.o)} → ${city(q.d)} ${fD(q.day)}`}:{url:gLink([q.o],[q.d],q.day,1),label:`${city(q.o)} → ${city(q.d)} ab ${fD(q.day)}`})}
+    $('#sInfo').insertAdjacentHTML('beforeend',` <button type="button" class="btn ghost mbtn" data-samj="${esc(JSON.stringify(J.slice(0,mx)))}">Top 6 mit Google aktualisieren (${Math.min(J.length,mx)} Seiten)</button>`)}
   $('#sList').innerHTML=rows.map(xs=>{const x=xs[0],dd=D.direct[direct]?.[x.key]?.[0],delta=dd!=null?x.tot-dd:null;
     const seen=new Set(),more=xs.filter(y=>{const k=y.d1+y.d2;if(seen.has(k))return false;seen.add(k);return true}).slice(0,5);
     return `<details class="hub"><summary><div><b>${esc(viaName(x))}</b> <span class="tag">${esc(x.hub.region)}</span><div class="mini">${fD(x.d1)} → ${x.n} Nächte → ${fD(x.d2)}${gNote(x.parts)}</div><div class="bar" style="width:${Math.max(8,x.tot/max*100)}%"></div></div>

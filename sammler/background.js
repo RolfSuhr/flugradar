@@ -1,5 +1,6 @@
-// Sammelt erkannte Preise, schickt sie gebündelt an den Radar (GitHub workflow_dispatch → inbox.yml)
-importScripts('parse.js');
+// Sammelt erkannte Preise, schickt sie gebündelt an den Radar (GitHub workflow_dispatch → inbox.yml).
+// Ab 1.1: lädt Google-Suchseiten selbst (direct.js) – ohne Tabs, auch automatisch alle paar Stunden.
+importScripts('parse.js','direct.js');
 // Unerwartete Fehler im Fenster der Erweiterung anzeigen (statt still zu hängen)
 self.addEventListener('unhandledrejection',e=>log(`Fehler: ${e.reason?.message||e.reason}`));
 self.addEventListener('error',e=>log(`Fehler: ${e.message}`));
@@ -45,7 +46,10 @@ async function onCap(c,tabId){
 }
 
 function schedule(){clearTimeout(timer);timer=setTimeout(()=>flush(),10000);chrome.alarms.create('flush',{delayInMinutes:0.5})}
-chrome.alarms.onAlarm.addListener(a=>{if(a.name==='flush'&&!running)flush()});
+chrome.alarms.onAlarm.addListener(a=>{if(a.name==='flush'&&!running)flush();if(a.name==='auto')runAuto('Zeitplan').catch(e=>log(`Automatik: ${e?.message||e}`))});
+chrome.runtime.onInstalled.addListener(()=>planAuto(true));
+chrome.runtime.onStartup.addListener(()=>planAuto(true));
+chrome.storage.onChanged.addListener((c,area)=>{if(area==='local'&&c.auto)planAuto(false)});
 
 async function gz64(s){
   const cs=new CompressionStream('gzip'),w=cs.writable.getWriter();w.write(new TextEncoder().encode(s));w.close();
@@ -105,6 +109,7 @@ async function openTab(url,src){
   throw new Error(busy(last)?'Chrome lässt gerade keinen neuen Tab zu – bitte gleich noch einmal tippen':String(last?.message||last));
 }
 async function runJobs(jobs,src){
+  if(jobs.length&&jobs.every(j=>Array.isArray(j?.o)))return runDirect(jobs,src);   // ab 1.1: ohne Tab
   const radarTab=src?.tabId;
   if(running)return progress(radarTab,{done:true,ok:false,err:'Es läuft schon eine Aktualisierung'});
   running=true;jobRes={cal:[],fl:[],calx:[],it:[],k:new Set()};let got=0;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000);   // Hintergrund wach halten
@@ -138,5 +143,6 @@ chrome.runtime.onMessage.addListener((m,s,reply)=>{
   if(m.type==='auto'){if(!m.ok&&waiter[tab])waiter[tab](false);if(!m.ok)log(`Kalender nicht geöffnet: ${m.why||'?'}`);return}
   if(m.type==='jobs'){runJobs(m.jobs||[],{tabId:tab,windowId:s.tab?.windowId,index:s.tab?.index});reply({ok:1});return}
   if(m.type==='flush'){flush().then(reply);return true}
+  if(m.type==='autorun'){runAuto('Knopf').then(r=>reply(r||{ok:true}),e=>reply({ok:false,err:String(e?.message||e)}));return true}
   if(m.type==='test'){dispatch({v:1,test:1,at:new Date().toISOString()}).then(()=>reply({ok:true}),e=>reply({ok:false,err:String(e.message||e)}));return true}
 });

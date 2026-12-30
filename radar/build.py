@@ -3,7 +3,7 @@ import argparse, csv, gzip, json, shutil, statistics
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from . import stays, config as C, eurostat, explore, ground, holidays, predict, routes
+from . import stays, config as C, eurostat, explore, ground, holidays, plan, predict, routes
 from .store import State, read_runs
 
 AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
@@ -176,6 +176,11 @@ def main():
     (out / "data" / "legs.json").write_text(json.dumps(legs, separators=(",", ":")))
     (out / "data" / "explore.json").write_text(json.dumps(explore.page(store, today), ensure_ascii=False, separators=(",", ":")))
     (out / "data" / "airports.json").write_text(json.dumps(sub.get("all") or [], ensure_ascii=False, separators=(",", ":")))
+    # Auftragsliste für den Browser-Sammler (lädt Google-Suchseiten ohne Tab, Zwischenstopps zuerst)
+    sj = plan.sam_jobs(plan.groups(hubs, sub), st.px, today, now)
+    (out / "data" / "sammler_jobs.json").write_text(json.dumps({"v": 1, "at": now.strftime("%Y-%m-%dT%H:%MZ"), "jobs": sj},
+                                                               separators=(",", ":")))
+    print(f"[build] Sammler-Aufträge: {len(sj)} (davon Zwischenstopps {sum(1 for x in sj if x[0] in ('out', 'ret'))})")
     sx = _stays(store, today)
     (out / "data" / "stays.json").write_text(json.dumps(sx, ensure_ascii=False, separators=(",", ":")))
     site = Path(__file__).parent.parent / "site"

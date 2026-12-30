@@ -1,10 +1,15 @@
 const t=ms=>new Date(ms).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 async function show(){
-  const s=await chrome.storage.local.get({token:'',pend:{cal:[],fl:[]},last:null,log:[]});
-  const n=s.pend.cal.reduce((a,x)=>a+x.days.length,0)+s.pend.fl.length;
+  const s=await chrome.storage.local.get({token:'',pend:{cal:[],fl:[]},last:null,log:[],auto:3,pause:0,pauseWhy:'',alast:null});
+  const n=s.pend.cal.reduce((a,x)=>a+x.days.length,0)+s.pend.fl.length, a=s.alast;
   document.getElementById('st').innerHTML=(s.token?'':'<p class="bad">Noch kein Token – bitte in den Einstellungen eintragen.</p>')+
-    `<p>Wartet auf Versand: <b>${n}</b> Tage${s.last?` · Zuletzt ${t(s.last.t)}: ${s.last.ok?'<span class="ok">gesendet</span>':`<span class="bad">${s.last.err}</span>`}`:''}</p>`;
+    `<p>Automatik: <b>${s.auto>0?`alle ${s.auto} Std.`:'aus'}</b>${a?` · zuletzt ${t(a.t)}: ${a.pages} Seiten`:''}`+
+    (s.pause>Date.now()?`<br><span class="bad">Pause bis ${t(s.pause)}: ${s.pauseWhy.replace(/</g,'&lt;')}</span>`:'')+
+    (n?`<br>Wartet auf Versand: <b>${n}</b> Tage`:'')+`</p>`;
   document.getElementById('log').innerHTML=s.log.map(x=>`<li><span class="k">${t(x.t)}</span> ${x.msg.replace(/</g,'&lt;')}</li>`).join('')||'<li class="k">noch nichts</li>';
 }
-document.getElementById('send').onclick=async()=>{await chrome.runtime.sendMessage({type:'flush'});show()};
-show();
+document.getElementById('run').onclick=async e=>{e.target.disabled=true;e.target.textContent='Läuft …';
+  await chrome.runtime.sendMessage({type:'flush'}).catch(()=>{});
+  const r=await chrome.runtime.sendMessage({type:'autorun'}).catch(x=>({ok:false,err:String(x)}));
+  e.target.disabled=false;e.target.textContent='Jetzt aktualisieren';if(!r?.ok&&r?.err)alert(r.err);show()};
+show();setInterval(show,3000);

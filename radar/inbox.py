@@ -81,7 +81,7 @@ def run(store, inbox, st, pairs, rows, today, stats):
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     for k in [k for k, t in seen.items() if t < (now - timedelta(days=90)).strftime("%Y-%m-%d")]:
         del seen[k]                                   # Branch behält Lieferungen nur 30 Tage
-    s = {"files": 0, "cal": 0, "fl": 0, "ins": 0, "bad": 0, "test": 0}
+    s = {"files": 0, "cal": 0, "fl": 0, "pg": 0, "ins": 0, "bad": 0, "test": 0}
     lo, hi = (today + timedelta(days=1)).isoformat(), (today + timedelta(days=366)).isoformat()
     direct = {(C.HOME, C.DEST), (C.DEST, C.HOME)}
     sdone = st.flags.setdefault("serp", {}).setdefault("done", {})
@@ -153,14 +153,55 @@ def run(store, inbox, st, pairs, rows, today, stats):
                     st.add_hist(f"{o}-{d}", day, od, fl[0][0])
                     st.add_ladder(f"{o}-{d}", [{"p": y[0], "al": y[1]} for y in fl])
                 s["fl"] += 1
-            ins, io, idd = _insight(x.get("ins")), (x.get("ins") or {}).get("o"), (x.get("ins") or {}).get("d")
-            if ins and _route_ok(io, idd, pairs):
-                st.put_insight(ts, io, idd, day, ins)
-                if (io, idd) in direct:
-                    for t, v in ins["hist"]:
-                        hd = datetime.fromtimestamp(t / 1000, ZoneInfo(C.TZ)).date().isoformat()
-                        if hd < day:
-                            st.add_hist(f"{io}-{idd}", day, hd, v)
-                s["ins"] += 1
+            _ins(st, x.get("ins"), day, ts, pairs, direct, s)
+        # Suchseiten, die der Sammler selbst geladen hat (ohne Tab, wie Quelle g): jede gesuchte Strecke zählt –
+        # ohne Flug in der Liste heißt „kein Nonstop-Flug an diesem Tag“
+        for x in j.get("pg") or []:
+            o_, d_ = x.get("o") if isinstance(x, dict) else None, x.get("d") if isinstance(x, dict) else None
+            if not (isinstance(o_, list) and isinstance(d_, list) and 0 < len(o_) <= 7 and 0 < len(d_) <= 7
+                    and all(isinstance(a, str) and AP.match(a) for a in o_ + d_)
+                    and isinstance(x.get("day"), str) and DAY.match(x["day"]) and lo <= x["day"] <= hi
+                    and isinstance(x.get("f"), list)):
+                s["bad"] += 1
+                continue
+            day, by = x["day"], {}
+            for g in x["f"]:
+                r = _flight(g)
+                if r and r[0] in o_ and r[1] in d_:
+                    by.setdefault((r[0], r[1]), {})[(r[2][2], r[2][3])] = r[2]
+            for o in o_:
+                for d in d_:
+                    if o == d or not _route_ok(o, d, pairs):
+                        continue
+                    fl = sorted(by.get((o, d), {}).values(), key=lambda y: y[0])[:8]
+                    e = st.px.setdefault(f"{o}-{d}|{day}", {})
+                    if e.get("g") and e["g"][0] > ts:
+                        continue
+                    st.put_google(ts, o, d, day, [{"p": y[0], "al": y[1], "fn": y[2], "dep": y[3], "arr": y[4],
+                                                   "dur": y[5], "an": y[6]} for y in fl])
+                    rows.append({"ts": ts, "src": "g", "o": o, "d": d, "day": day, "min": fl[0][0] if fl else "",
+                                 "al": fl[0][1] if fl else "", "n": len(fl)})
+                    if (o, d) in direct:
+                        if fl:
+                            st.add_hist(f"{o}-{d}", day, od, fl[0][0])
+                            st.add_ladder(f"{o}-{d}", [{"p": y[0], "al": y[1]} for y in fl])
+                        dd = sdone.setdefault(f"{o}-{d}", {})
+                        dd[day] = max(dd.get(day, ""), ts)
+                    s["pg"] += 1
+            _ins(st, x.get("ins"), day, ts, pairs, direct, s)
     stats["inbox"] = s
     return s
+
+
+def _ins(st, raw, day, ts, pairs, direct, s):
+    """Googles Preis-Einschätzung (nur Suchen mit genau einer Strecke) übernehmen."""
+    r = raw if isinstance(raw, dict) else {}
+    ins, io, idd = _insight(raw), r.get("o"), r.get("d")
+    if ins and _route_ok(io, idd, pairs):
+        st.put_insight(ts, io, idd, day, ins)
+        if (io, idd) in direct:
+            for t, v in ins["hist"]:
+                hd = datetime.fromtimestamp(t / 1000, ZoneInfo(C.TZ)).date().isoformat()
+                if hd < day:
+                    st.add_hist(f"{io}-{idd}", day, hd, v)
+        s["ins"] += 1
