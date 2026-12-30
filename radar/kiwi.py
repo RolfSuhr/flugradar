@@ -3,6 +3,8 @@
 - je Richtung Hamburg ⇄ Gran Canaria: günstigster Nonstop-Preis (k) und günstigste Verbindung mit Umsteigen (kz)
 - ohne „Versteckte-Stadt“- und Wegwerf-Tickets; ein Abruf = 31 Tage; alle 12 Std. neu
 - Kiwi-Preise sind Verkaufspreise des Reisebüros (meist ein paar Euro über dem Airline-Preis) → nur Vergleich, nie Hauptpreis
+- Teilstrecken der Zwischenstopps (legs): nonstop, als Lückenfüller, wo andere Quellen fehlen oder älter als 3 Tage sind
+  (Test 30.12.: 30 Strecken, 419 Tage gegen frische Google-Preise: Median +4 €, 85 % in ±10 %, 93 % in ±20 %, kein Tag fehlte)
 - 403/429: Lauf beenden, 6 Std. Pause – keine Umgehung"""
 import json, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
@@ -92,3 +94,61 @@ def run(st, rows, ts, today, stats):
         s["stopped"] = F["stop"] = str(e)
     F["at"] = now.strftime("%Y-%m-%dT%H:%MZ")
     stats["kiwi"] = s
+
+
+LEG_IV = (2, 3, 7, 7, 7, 7)      # Abstand in Tagen je 31-Tage-Fenster (nah öfter)
+LEG_RUN, LEG_DAY = 250, 1200     # Obergrenze je Lauf (~7 Min.) und je Tag
+
+
+def legs(st, need, ts, today, stats):
+    """Nonstop-Preise der Zwischenstopp-Teilstrecken; erst nie geholte/nahe Fenster. F.done[strecke][monatsfenster] = Zeitpunkt."""
+    F = st.flags.setdefault("kiwi_legs", {})
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    age = lambda t: (now - datetime.strptime(t, "%Y-%m-%dT%H:%MZ")).total_seconds()
+    if F.get("stop") and age(F["at"]) < PAUSE_H * 3600:
+        stats["kiwi_legs"] = {"skip": f"Pause nach {F['stop']}"}
+        return
+    if (F.get("used") or {}).get("day") != today.isoformat():
+        F["used"] = {"day": today.isoformat(), "n": 0}
+    done, H = F.setdefault("done", {}), max(C.H_RET, C.H_OUT, C.H_HOP)
+    todo = []
+    for o, d in need:
+        if {o, d} == {C.HOME, C.DEST}:
+            continue
+        for i, lo in enumerate(range(1, H + 1, WIN)):
+            t = (done.get(f"{o}-{d}") or {}).get(str(i))
+            od = age(t) / 86400 / LEG_IV[min(i, 5)] if t else 99
+            if od >= 1:
+                todo.append((0 if i < 2 else 1, -od, i, o, d, lo, min(lo + WIN - 1, H)))
+    todo.sort()
+    s = {"calls": 0, "days": 0, "err": 0, "todo": len(todo), "stopped": ""}
+    try:
+        for _, _, i, o, d, lo, hi in todo[:max(0, min(LEG_RUN, LEG_DAY - F["used"]["n"]))]:
+            try:
+                got = _graph(o, d, (today + timedelta(days=lo)).isoformat(), (today + timedelta(days=hi)).isoformat(), True)
+            except Stop:
+                raise
+            except Exception as e:
+                s["err"] += 1
+                print(f"[kiwi] {o}-{d}: {type(e).__name__}: {str(e)[:120]}")
+                if s["err"] >= 5:
+                    raise Stop(type(e).__name__)
+                continue
+            finally:
+                F["used"]["n"] += 1
+                time.sleep(1.0)
+            s["calls"] += 1
+            done.setdefault(f"{o}-{d}", {})[str(i)] = ts
+            for k in range(lo, hi + 1):
+                day = (today + timedelta(days=k)).isoformat()
+                key = f"{o}-{d}|{day}"
+                if day in got:
+                    st.px.setdefault(key, {})["k"] = [ts, [[got[day], "", "", "", "", 0, ""]]]
+                    s["days"] += 1
+                elif key in st.px:
+                    st.px[key].pop("k", None)                    # Angebot weg
+        F.pop("stop", None)
+    except Stop as e:
+        s["stopped"] = F["stop"] = str(e)
+    F["at"] = now.strftime("%Y-%m-%dT%H:%MZ")
+    stats["kiwi_legs"] = s

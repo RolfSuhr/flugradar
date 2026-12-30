@@ -152,10 +152,14 @@ def sam_jobs(G, px, today, now, sdone=None, need=None, limit=C.SAM_LIST):
     return [x[3] for x in items[:limit]]
 
 
-def freshness(G, px, today, now, sdone=None):
+def freshness(G, px, today, now, sdone=None, kdone=None):
     """Wie aktuell sind die Preise je Bereich? Anteil der Suchen×Tage mit Google-Daten höchstens 1/3/7 Tage alt."""
+    def kw(o, d, k):                                          # Kiwi-Alter der Teilstrecken (ältestes Paar)
+        t = [((kdone or {}).get(f"{a}-{b}") or {}).get(str((k - 1) // 31)) for a in o for b in d if a != b]
+        return max((now - datetime.strptime(x, "%Y-%m-%dT%H:%MZ")).total_seconds() / 86400 for x in t) if t and all(t) else math.inf
+
     def band(kinds, lo, hi):
-        ages = [_gage(px, o, d, (today + timedelta(days=k)).isoformat(), now, sdone)
+        ages = [min(_gage(px, o, d, (today + timedelta(days=k)).isoformat(), now, sdone), kw(o, d, k) if "hop" in kinds else math.inf)
                 for kind, o, d in G if kind in kinds for k in range(lo, min(hi, HORIZON[kind]) + 1)]
         if not ages:
             return None

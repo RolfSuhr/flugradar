@@ -117,10 +117,28 @@ def _ts(s):
     return datetime.strptime(s, "%Y-%m-%dT%H:%MZ")
 
 
+def _deals(T, today, px):
+    """Zwischenstopp-Strecken, deren günstigste Kombination Hamburg ⇄ Stopp ⇄ Gran Canaria am billigsten ist, zuerst (Faktor 0,5–2)."""
+    days, best = [(today + timedelta(days=k)).isoformat() for k in range(1, 61)], {}
+    for o, d in {(t[0], t[1]) for t in T}:
+        ps = [v[1][0][0] for x in days for k, v in (px.get(f"{o}-{d}|{x}") or {}).items() if k in "gsbak" and v and v[1]]
+        if ps:
+            best[(o, d)] = min(ps)
+    tot = {}
+    for o, d in {(t[0], t[1]) for t in T}:
+        for a, x, b in ((o, d, C.DEST if o == C.HOME else C.HOME), (C.DEST if d == C.HOME else C.HOME, o, d)):
+            if {a, b} == {C.HOME, C.DEST} and x not in (C.HOME, C.DEST) and (a, x) in best and (x, b) in best:
+                tot[(o, d)] = min(tot.get((o, d), 1e9), best[(a, x)] + best[(x, b)])
+    if not tot:
+        return {}
+    med = sorted(tot.values())[len(tot) // 2]
+    return {k: max(0.5, min(2.0, med / v)) for k, v in tot.items()}
+
+
 def _plan(T, F, today, now, hol, px=None):
     """Dringlichkeit = Gewicht × Alter / Abstand. Alter = ältester geprüfte Tag im Fenster; ist mehr als
     ein Viertel des Fensters noch nie geprüft (neue Tage rücken täglich nach), gilt es als sofort fällig."""
-    out = []
+    out, deal = [], _deals(T, today, px or {})
     for o, d, lo, hi, iv, w, i in T:
         r = f"{o}-{d}"
         done = F["done"].get(r, {})
@@ -135,6 +153,8 @@ def _plan(T, F, today, now, hol, px=None):
         age = max(ages) if ages and (len(ages) >= 0.75 * len(days) or empty >= 2) else math.inf
         v = F["vol"].get(f"{r}|{i}", 0.2)
         iv *= 1.5 if v < 0.05 else 1.0 if v < 0.25 else 0.75 if v < 0.5 else 0.5   # Preisbewegung
+        iv = max(iv, 1.0)                                                          # höchstens 1× täglich
+        w *= deal.get((o, d), 1.0)
         iv *= 8 if empty >= 4 else 4 if empty >= 2 else 1                          # mehrmals nichts gefunden
         if any(x in hol for x in days):
             w *= 1.25                                                                # Schulferien SH

@@ -19,7 +19,10 @@ AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
 }
 
 
-def _merged(e):
+KIWI_AFTER = 3        # Tage: erst wenn alle anderen Quellen älter sind, zählt der Kiwi-Preis
+
+
+def _merged(e, now=None):
     """Neueste Quelle je Strecke+Tag – Google (g), Aviasales (a), Google-Kalender über SerpApi (s),
     Browser-Sammler (b) – plus neuere Ryanair-Tagespreise → (flüge, zeitstempel, quelle).
     Kalenderpreise ohne Flugdetails übernehmen Airline/Zeiten aus einer anderen Quelle mit gleichem Preis."""
@@ -42,6 +45,16 @@ def _merged(e):
             p, dep, arr, fn = r[1]
             fl.append([p, "FR", fn or "FR", dep, arr, 0, "Ryanair"])
     ts = max(t for t in (tg, r[0] if r else None) if t) if (tg or r) else None
+    k = e.get("k")
+    if now and k and k[1] and (tg is None or (k[0] > tg and _age_h(tg, now) > KIWI_AFTER * 24)):
+        p = k[1][0][0]                                         # Lückenfüller Kiwi: Flugdetails vom alten Fund, wenn der Preis passt
+        m = min((f for f in fl if f[1] and abs(f[0] - p) <= max(8, 0.1 * p)), key=lambda f: abs(f[0] - p), default=None)
+        fr = [x for x in fl if x[1] == "FR" and r and r[1] and _age_h(r[0], now) <= KIWI_AFTER * 24]
+        if fr and fr[0][0] <= p + 2:
+            fl, src = fr, "g"
+        else:
+            fl, src = [[p, *(m[1:] if m else ["", "", "", "", 0, ""])]] + [x for x in fr if x is not m], "k"
+        ts = max(k[0], ts or "")
     fl.sort(key=lambda x: x[0])
     return fl, ts, src
 
@@ -89,7 +102,7 @@ def main():
         route, day = key.split("|")
         if day <= today.isoformat():
             continue
-        fl, ts, src = _merged(e)
+        fl, ts, src = _merged(e, None if route in direct else now)   # Direktstrecke: Kiwi nur als Vergleich
         if ts is None:
             continue
         for x in fl:
@@ -171,7 +184,7 @@ def main():
         "airports": {k: v for k, v in sub["ap"].items()}, "airlines": names, "hubs": hubs, "holidays": hol,
         "direct": D, "insights": ins, "health": {**_health(runs, D, legs, now), "stays": _stays_health(store), "sdiag": _sdiag(store, now),
                                                  "source": _source(store, read_runs(store, 600)),
-                                                 "fresh": plan.freshness(GR, st.px, today, now, sdone), "last_px": last_px,
+                                                 "fresh": plan.freshness(GR, st.px, today, now, sdone, st.flags.get("kiwi_legs", {}).get("done")), "last_px": last_px,
                                                  "runs24": sum(1 for r in read_runs(store, 60)
                                                                if r.get("ts", "") >= (now - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%MZ")),
                                                  "gok": next((r["ts"] for r in reversed(read_runs(store, 600)) if r.get("found")), None)},

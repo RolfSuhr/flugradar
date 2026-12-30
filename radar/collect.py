@@ -200,6 +200,11 @@ def main():
         except Exception as e:
             stats["kiwi"] = {"stopped": f"{type(e).__name__}: {e}"[:160]}
         print(f"[kiwi] {stats.get('kiwi')}")
+        try:                                                     # Teilstrecken der Zwischenstopps
+            kiwi.legs(st, sorted(plan.sam_groups(G, hubs)[1]), ts, today, stats)
+        except Exception as e:
+            stats["kiwi_legs"] = {"stopped": f"{type(e).__name__}: {e}"[:160]}
+        print(f"[kiwi] Teilstrecken {stats.get('kiwi_legs')}")
         if a.debug:
             _debug(store, today)
     except Exception:
