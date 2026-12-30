@@ -46,9 +46,13 @@ async function onCap(c,tabId){
 }
 
 function schedule(){clearTimeout(timer);timer=setTimeout(()=>flush(),10000);chrome.alarms.create('flush',{delayInMinutes:0.5})}
-chrome.alarms.onAlarm.addListener(a=>{if(a.name==='flush'&&!running)flush();if(a.name==='auto')runAuto('Zeitplan').catch(e=>log(`Automatik: ${e?.message||e}`))});
-chrome.runtime.onInstalled.addListener(()=>planAuto(true));
-chrome.runtime.onStartup.addListener(()=>planAuto(true));
+chrome.alarms.onAlarm.addListener(a=>{if(a.name==='flush'&&!running)flush();if(a.name==='auto')runAuto('Zeitplan').catch(e=>log(`Automatik: ${e?.message||e}`));
+  if(a.name==='catchup')runCatchup().catch(e=>log(`Nachholen: ${e?.message||e}`))});
+// Nachholen nach Chrome-Neustart fortsetzen (falls es noch nicht fertig war)
+async function resumeCatchup(){const {catchup,pause=0}=await chrome.storage.local.get(['catchup','pause']);
+  if(catchup?.active)chrome.alarms.create('catchup',{when:Math.max(Date.now()+120000,pause+60000)})}
+chrome.runtime.onInstalled.addListener(()=>{planAuto(true);resumeCatchup()});
+chrome.runtime.onStartup.addListener(()=>{planAuto(true);resumeCatchup()});
 chrome.storage.onChanged.addListener((c,area)=>{if(area==='local'&&c.auto)planAuto(false)});
 
 async function gz64(s){
@@ -145,6 +149,7 @@ chrome.runtime.onMessage.addListener((m,s,reply)=>{
   if(m.type==='flush'){flush().then(reply);return true}
   if(m.type==='catchup'){if(running){log('Läuft schon – ein zweiter Klick startet nichts Neues');reply({started:false});return}
     runCatchup().catch(e=>log(`Nachholen: ${e?.message||e}`));reply({started:true});return}
+  if(m.type==='catchstop'){chrome.alarms.clear('catchup');chrome.storage.local.set({catchup:{active:false,t:Date.now()}}).then(()=>log('Nachholen beendet (von Hand)'));reply({ok:1});return}
   if(m.type==='autorun'){runAuto('Knopf').then(r=>reply(r||{ok:true}),e=>reply({ok:false,err:String(e?.message||e)}));return true}
   if(m.type==='test'){dispatch({v:1,test:1,at:new Date().toISOString()}).then(()=>reply({ok:true}),e=>reply({ok:false,err:String(e.message||e)}));return true}
 });

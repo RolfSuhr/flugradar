@@ -46,7 +46,7 @@ async function gPage(os,ds,day,ns=true){
     const h=await readDs1(r),x=ds1(h);
     if(x?.inner)return x.inner;
     // gebremst: 6–10 s warten, bis zu 3× neu versuchen; bleibt es dabei, zählt die Seite als „hart gebremst“ (3 → Pause)
-    if(x?.throttle){if(++soft>=3){if(++hard>=3)throw new Stop('Google bremst die Abrufe',2);throw new Error('Google bremst – diese Seite beim nächsten Lauf')}await sleep(6000+Math.random()*4000);continue}
+    if(x?.throttle){if(++soft>=3){if(++hard>=2)throw new Stop('Google bremst die Abrufe',1);throw new Error('Google bremst – diese Seite beim nächsten Lauf')}await sleep(30000+Math.random()*30000);continue}
     if(!noTfu){noTfu=true;continue}                 // ohne den Zusatz „alle Flüge“ noch einmal
     if(k>=1)throw new Error('Seite ohne Flugdaten');
     await sleep(1000);
@@ -113,7 +113,7 @@ async function runAuto(why){
   running=true;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000),t0=Date.now();
   await chrome.storage.local.set({busy:{what:'Automatik',t0,pages:0}});
   try{
-    const {res,stop}=await gPool(jobs,null,2,[800,2000]);
+    const {res,stop}=await gPool(jobs,null,1,[3000,6000]);
     const okI=res.map((r,i)=>r&&!r.err?i:-1).filter(i=>i>=0);
     const ok=okI.map(i=>{done[jobs[i].key]=now;return res[i]});
     const P={direct:1,out:2,ret:2,hop:2,zw:2,lm:3},cnt={1:0,2:0,3:0},err=res.filter(r=>r?.err).length;
@@ -160,6 +160,7 @@ async function runDirect(jobs,src){
 // Alles nachholen: Direktflüge + Zwischenstopps der nächsten 2 Monate in einem Rutsch (Teile à 300 Seiten, gleiches Tempo)
 async function runCatchup(max=2500){
   if(running)return {ok:false,err:'Es läuft gerade schon eine Aktualisierung'};
+  await chrome.storage.local.set({catchup:{active:true,t:Date.now()}});
   let L;
   try{const r=await fetch(SITE+'data/sammler_jobs.json',{cache:'no-store'});if(!r.ok)throw new Error(r.status);L=await r.json()}
   catch(e){await log('Nachholen: Auftragsliste vom Radar nicht erreichbar');return {ok:false,err:'Auftragsliste nicht erreichbar'}}
@@ -175,7 +176,7 @@ async function runCatchup(max=2500){
         const key=`${o}|${d}|${day}`;if(done[key]&&now-done[key]<(iv||24)*36e5*0.8)continue;
         jobs.push({k,o:String(o).split(','),d:String(d).split(','),day,key});if(jobs.length>=Math.min(300,max-pages))break}
       if(!jobs.length||pages>=max)break;
-      part++;const r=await gPool(jobs,null,2,[800,2000]);
+      part++;const r=await gPool(jobs,null,1,[3000,6000]);
       const okI=r.res.map((x,i)=>x&&!x.err?i:-1).filter(i=>i>=0),ok=okI.map(i=>r.res[i]);
       for(const i of okI)done[jobs[i].key]=now;
       await chrome.storage.local.set({done});
@@ -186,10 +187,10 @@ async function runCatchup(max=2500){
       if(r.stop){stop=r.stop;break}
       if(serr||!ok.length)break;
     }
-    const mins=Math.round((Date.now()-t0)/60000),upd={alast:{t:Date.now(),why:'Nachholen',pages,routes,secs:Math.round((Date.now()-t0)/1000),sent:!serr,serr,stop:stop?.message||''}};
-    if(stop){upd.pause=Date.now()+stop.pauseH*36e5;upd.pauseWhy=stop.message}
+    const mins=Math.round((Date.now()-t0)/60000),upd={catchup:{active:!!stop,t:Date.now()},alast:{t:Date.now(),why:'Nachholen',pages,routes,secs:Math.round((Date.now()-t0)/1000),sent:!serr,serr,stop:stop?.message||''}};
+    if(stop){upd.pause=Date.now()+stop.pauseH*36e5;upd.pauseWhy=stop.message;chrome.alarms.create('catchup',{when:upd.pause+60000})}
     await chrome.storage.local.set(upd);
-    await log(`${serr||stop?'✗':'✓'} Nachholen ${stop||serr?'abgebrochen':'fertig'}: ${pages} Google-Seiten in ${mins} Min. · ${routes} Strecken-Tage an den Radar`
+    await log(`${serr?'✗':stop?'⏸':'✓'} Nachholen ${serr?'abgebrochen':stop?'pausiert – geht danach von selbst weiter':'fertig'}: ${pages} Google-Seiten in ${mins} Min. · ${routes} Strecken-Tage an den Radar`
       +(serr?` · Senden ging nicht: ${serr}`:'')+(stop?` · Pause bis ${hhmm(upd.pause)}: ${stop.message}`:''));
     return {ok:!serr&&!stop,pages,routes,err:serr||stop?.message||''};
   }finally{clearInterval(ka);running=false;await chrome.storage.local.remove('busy')}
