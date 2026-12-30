@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Flugradar-Sammler",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Holt Google-Flights-Preise für deinen Flugradar (Hamburg ⇄ Gran Canaria) – ohne Tabs, automatisch mit voller Geschwindigkeit.",
   "permissions": ["storage", "alarms"],
   "host_permissions": ["https://api.github.com/*", "https://www.google.com/*", "https://rolfsuhr.github.io/*"],

@@ -85,9 +85,10 @@ async function sendPg(pg){
 }
 const pairsOf=r=>r.o.reduce((s,a)=>s+r.d.filter(b=>b!==a).length,0);
 
-// Automatik: volle Geschwindigkeit (3 gleichzeitig), bis alles Fällige geholt ist oder Google bremst.
-// Dann Pause (30 → 60 → 120 Min., wenn es gleich wieder bremst) und von selbst weiter. Neu geprüft wird alle 3 Std. und beim Chrome-Start.
-const PAUSE_MIN=[30,60,120];
+// Automatik: Häppchen von 250 Seiten mit voller Geschwindigkeit (3 gleichzeitig), dazwischen 30 Min. Pause –
+// so bleibt er unter Googles Grenze (Google bremst nach gut 300 schnellen Seiten). Bremst Google doch: 30 → 60 → 120 Min.
+// Weiter geht es per Wecker von selbst; neu geprüft wird außerdem alle 3 Std. und beim Chrome-Start.
+const PAUSE_MIN=[30,60,120], BITE=250, BREAK_MIN=30;
 async function planAuto(first){
   const {auto=1}=await chrome.storage.local.get('auto');
   await chrome.alarms.clear('auto');
@@ -102,7 +103,7 @@ async function runAll(why){
   try{const r=await fetch(SITE+'data/sammler_jobs.json',{cache:'no-store'});if(!r.ok)throw new Error(r.status);L=await r.json()}
   catch(e){await log('Auftragsliste vom Radar nicht erreichbar');return {ok:false,err:'Auftragsliste nicht erreichbar'}}
   running=true;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000),t0=Date.now(),P={direct:1,out:2,ret:2,hop:2,zw:2,lm:3},cnt={1:0,2:0,3:0};
-  let pages=0,routes=0,part=0,stop=null,serr='';
+  let pages=0,routes=0,part=0,stop=null,serr='',more=false;
   await chrome.storage.local.set({busy:{what:why==='Knopf'?'Abruf':'Automatik',t0,pages:0}});
   try{
     for(;;){
@@ -110,8 +111,9 @@ async function runAll(why){
       for(const k of Object.keys(done))if(now-done[k]>20*864e5)delete done[k];
       for(const [k,o,d,day,iv] of L.jobs||[]){const key=`${o}|${d}|${day}`;
         if(done[key]&&now-done[key]<(iv||24)*36e5*0.8)continue;
-        jobs.push({k,o:String(o).split(','),d:String(d).split(','),day,key});if(jobs.length>=300)break}
+        jobs.push({k,o:String(o).split(','),d:String(d).split(','),day,key});if(jobs.length>=BITE)break}
       if(!jobs.length)break;
+      more=jobs.length>=BITE;
       part++;const r=await gPool(jobs,null,3,[250,900]);
       const okI=r.res.map((x,i)=>x&&!x.err?i:-1).filter(i=>i>=0),ok=okI.map(i=>r.res[i]);
       for(const i of okI){done[jobs[i].key]=now;cnt[P[jobs[i].k]||3]++}
@@ -120,15 +122,18 @@ async function runAll(why){
       try{await sendPg(ok.map(x=>({o:x.o,d:x.d,day:x.day,f:x.f,ins:x.ins})))}catch(e){serr=String(e?.message||e)}
       await chrome.storage.local.set({busy:{what:why==='Knopf'?'Abruf':'Automatik',t0,pages}});
       if(r.stop){stop=r.stop;break}
-      if(serr||!ok.length)break;
+      break;                                                          // ein Häppchen je Lauf
     }
     const secs=Math.round((Date.now()-t0)/1000),upd={alast:{t:Date.now(),why,pages,p1:cnt[1],p2:cnt[2],p3:cnt[3],routes,secs,sent:!serr,serr,stop:stop?.message||''}};
     if(stop){const n=Math.min(c.pauseN,PAUSE_MIN.length-1);upd.pause=Date.now()+PAUSE_MIN[n]*6e4;upd.pauseWhy=stop.message;upd.pauseN=c.pauseN+1;
       chrome.alarms.create('resume',{when:upd.pause+30000})}
+    else if(more&&!serr){upd.pause=Date.now()+BREAK_MIN*6e4;upd.pauseWhy='kurze Pause, damit Google nicht bremst';upd.pauseN=0;
+      chrome.alarms.create('resume',{when:upd.pause+30000})}
     else if(pages){upd.pause=0;upd.pauseWhy='';upd.pauseN=0}
     await chrome.storage.local.set(upd);
     await log(`${serr?'✗':stop?'⏸':'✓'} ${pages} Google-Seiten in ${Math.max(1,Math.round(secs/60))} Min. (1 Direkt: ${cnt[1]} · 2 Zwischenstopps/Multistopp: ${cnt[2]} · 3 Rest: ${cnt[3]})`
-      +(serr?` · Senden ging nicht: ${serr}`:'')+(stop?` · Google bremst – geht um ${hhmm(upd.pause)} von selbst weiter`:pages?' · alles Fällige geholt':' · alles aktuell'));
+      +(serr?` · Senden ging nicht: ${serr}`:'')+(stop?` · Google bremst – geht um ${hhmm(upd.pause)} von selbst weiter`
+        :more?` · Pause bis ${hhmm(upd.pause)}, damit Google nicht bremst – dann geht es von selbst weiter`:pages?' · alles Fällige geholt':' · alles aktuell'));
     return {ok:!serr&&!stop,n:pages,routes,err:serr||stop?.message||''};
   }finally{clearInterval(ka);running=false;await chrome.storage.local.remove('busy')}
 }
