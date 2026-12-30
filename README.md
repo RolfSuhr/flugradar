@@ -104,3 +104,10 @@ Der Reiter „Flugsuche“ (beliebige Strecken, „Überall“, alle Flüge mit 
 - Info-Seite: Tabelle „was der Rat später wirklich gebracht hat“ (Abwarten → wurde günstiger? · Buchen → wurde nicht günstiger?) und Trefferquote je Wahrscheinlichkeitsklasse. Erst ab 10 ausgewerteten Fällen je Zeile.
 - Getestet und verworfen: Wochentag des Abflugs als Merkmal (Rückblick-Test 0,329 → 0,328 bzw. 0,313, Abwarten-Ersparnis schlechter).
 
+### Auslastung und weitere Preisquellen (30.12.2026)
+
+- `radar/eurostat.py` → `load_routes`: Fluggäste an Bord, angebotene Sitze und Flüge je Monat für alle Direktstrecken nach Gran Canaria (HAM, HAJ, BER, DUS, CPH, BLL, je beide Richtungen; LBC hat keine Eurostat-Streckendaten), monatlich neu, ohne Schlüssel. Daten bis Dezember 2024 (Eurostat veröffentlicht Streckendaten mit großem Abstand).
+- Seite: Info → „Auslastung: wie voll die Flüge waren“ (Monatskurve Hamburg ⇄ Gran Canaria, Tabelle aller Abflughäfen); Tagesansicht: Auslastung des Abflugmonats in den Vorjahren.
+- Als Prognose-Merkmal getestet und verworfen: Auslastung des Abflugmonats (Rückblick-Test 0,329 → 0,307), zusätzlich Sitzangebot (0,262); Abwarten-Ersparnis jeweils schlechter.
+- Preisquellen getestet: Ignav (Playground ohne Anmeldung) liefert für HAM → LPA exakt Googles Flüge und Preise (gleiche Flugnummern, Preise, Flugzeugbezeichnungen, CO₂-Werte) – also Google-Daten, keine neue Quelle. Markt Spanien gleiche Preise, Markt UK nur in Pfund umgerechnet. Sabre, Travelport: nur mit Reisebüro-Vertrag. FlightLabs: kein Gratistarif (Test 7 Tage/50 Anfragen, danach ab 24,99 $/Monat), Herkunft der Preise nicht angegeben. OAG: 14 Tage Test, danach Preise erst nach Anmeldung.
+

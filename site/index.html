@@ -1310,7 +1310,7 @@ function renderInfo(){
     const rows=Object.keys(LD).filter(r=>r.endsWith('-'+D.dest)).map(r=>{const ms=Object.entries(LD[r]).filter(([t])=>t.startsWith(ly));
       const P=ms.reduce((a,[,x])=>a+x[0],0),S=ms.reduce((a,[,x])=>a+x[1],0),top=ms.sort((x,y)=>y[1][0]/y[1][1]-x[1][0]/x[1][1])[0];
       return S?{a:r.split('-')[0],lf:P/S,S,top}:null}).filter(Boolean).sort((x,y)=>y.S-x.S);
-    $('#loadTable').innerHTML=rows.length?`<table class="ct"><tr><th>Von</th><th>Sitze ${ly}</th><th>Auslastung</th><th>vollster Monat</th></tr>${rows.map(x=>`<tr><td>${esc(city(x.a))}</td><td>${x.S.toLocaleString('de-DE')}</td><td><b>${Math.round(x.lf*100)} %</b></td><td>${MNL[+x.top[0].slice(5,7)-1]} (${Math.round(x.top[1][0]/x.top[1][1]*100)} %)</td></tr>`).join('')}</table><p class="mini">Direktflüge nach Gran Canaria im Jahr ${ly}, nach angebotenen Sitzen sortiert.</p>`:'';}
+    $('#loadTable').innerHTML=rows.length?`<table class="ct"><tr><th>Von</th><th>Sitze ${ly}</th><th>Auslastung</th><th>vollster Monat</th></tr>${rows.map(x=>`<tr><td>${esc(city(x.a))}</td><td>${x.S.toLocaleString('de-DE')}</td><td><b>${Math.round(x.lf*100)} %</b></td><td>${MN[+x.top[0].slice(5,7)-1]} (${Math.round(x.top[1][0]/x.top[1][1]*100)} %)</td></tr>`).join('')}</table><p class="mini">Direktflüge nach Gran Canaria im Jahr ${ly}, nach angebotenen Sitzen sortiert.</p>`:'';}
   const H=D.health;
   $('#stats').innerHTML=[[H.directDays,'Tage mit Direktpreis'],[H.legDays,'Tage auf Stopp-Strecken'],[D.hubs.length,'Zwischenstopp-Städte'],[H.day.ok+(H.serpDay||0),'Google-Abrufe (24 h)']].map(([v,l])=>`<div><b>${(v??0).toLocaleString('de-DE')}</b>${l}</div>`).join('');
   const F=H.fresh||{},src=H.source||{},nw=dsNewest(H);
