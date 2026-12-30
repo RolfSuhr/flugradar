@@ -12,9 +12,9 @@ permissions:
   contents: write
   actions: write
 
-concurrency:
-  group: inbox
-  cancel-in-progress: false
+# Bewusst ohne „concurrency“: Eine Lieferung kommt oft in mehreren Teilen kurz hintereinander, und GitHub behält je Gruppe
+# nur EINEN wartenden Lauf – der Rest würde verworfen (30.12.2026: ein Teil mit etwa 100 Seiten). Gleichzeitiges Ablegen
+# löst der Schritt unten durch Wiederholen.
 
 jobs:
   inbox:
@@ -38,14 +38,20 @@ jobs:
       - name: Ablegen (Branch inbox; Lieferungen älter als 30 Tage löschen)
         if: steps.check.outputs.kind == 'data'
         run: |
-          mkdir w && cd w && git init -q -b inbox
-          if git fetch -q "$REMOTE" inbox 2>/dev/null; then git reset -q --hard FETCH_HEAD; fi
-          mkdir -p in && cp /tmp/in.gz "in/$(date -u +%Y%m%d-%H%M%S)-${GITHUB_RUN_ID}.json.gz"
+          name="in/$(date -u +%Y%m%d-%H%M%S)-${GITHUB_RUN_ID}.json.gz"
           cut=$(date -u -d '30 days ago' +%Y%m%d)
-          for f in in/*.json.gz; do n=$(basename "$f"); if [[ "${n:0:8}" < "$cut" ]]; then rm -f "$f"; fi; done
-          git add -A
-          git -c user.name="flugradar-bot" -c user.email="flugradar-bot@users.noreply.github.com" commit -qm "Lieferung $(date -u +%FT%H:%MZ)"
-          git push -q "$REMOTE" HEAD:inbox
+          ok=""
+          for i in 1 2 3 4 5 6 7 8; do                      # andere Teile legen gleichzeitig ab → neu holen und wiederholen
+            rm -rf "$RUNNER_TEMP/w" && mkdir -p "$RUNNER_TEMP/w" && cd "$RUNNER_TEMP/w" && git init -q -b inbox
+            if git fetch -q "$REMOTE" inbox 2>/dev/null; then git reset -q --hard FETCH_HEAD; fi
+            mkdir -p in && cp /tmp/in.gz "$name"
+            for f in in/*.json.gz; do n=$(basename "$f"); if [[ "${n:0:8}" < "$cut" ]]; then rm -f "$f"; fi; done
+            git add -A
+            git -c user.name="flugradar-bot" -c user.email="flugradar-bot@users.noreply.github.com" commit -qm "Lieferung $(date -u +%FT%H:%MZ)"
+            if git push -q "$REMOTE" HEAD:inbox; then ok=1; echo "abgelegt (Versuch $i)"; break; fi
+            sleep $((i + RANDOM % 5))
+          done
+          [ -n "$ok" ] || { echo "Ablegen ging 8× nicht"; exit 1; }
 
       - name: Radar-Kurzlauf anstoßen (falls nicht schon einer wartet)
         if: steps.check.outputs.kind == 'data'
