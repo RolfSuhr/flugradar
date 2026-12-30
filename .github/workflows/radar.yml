@@ -119,7 +119,8 @@ jobs:
       - name: Kiwi-Rückstand → nächsten Lauf anstoßen (geplante Läufe lässt GitHub oft ausfallen)
         continue-on-error: true
         run: |
-          left=$(tail -n 1 store/meta/runs.jsonl | python3 -c "import json,sys; k=json.loads(sys.stdin.read()).get('kiwi_legs') or {}; print(k.get('left',0) if k.get('calls') and not k.get('stopped') else 0)")
+          # letzter Lauf MIT Kiwi zählt – so setzt auch ein Kurzlauf (Sammler-Lieferung) dazwischen die Kette fort
+          left=$(tail -n 60 store/meta/runs.jsonl | python3 -c "import json,sys; K=[j['kiwi_legs'] for j in map(json.loads,sys.stdin) if j.get('kiwi_legs')]; k=K[-1] if K else {}; print(k.get('left',0) if k.get('calls') and not k.get('stopped') else 0)")
           n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow radar.yml --limit 20 --json status \
               --jq '[.[]|select(.status=="queued" or .status=="pending" or .status=="waiting" or .status=="requested")]|length')
           echo "Rest: $left Zeitfenster, wartende Läufe: $n"
