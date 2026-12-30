@@ -433,15 +433,18 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
     <p class="mini" id="curveNote"></p>
   </div>
   <div class="card info">
-    <h2>Prognose „wird es noch günstiger?“</h2>
-    <p>Für jeden Abflugtag schätzt der Radar, wie wahrscheinlich der Preis <b>binnen 30 Tagen noch um mehr als 3 % fällt</b> – und wie viel man dann ungefähr spart. Das Modell (logistische Regression) lernt aus allen bisherigen Preisverläufen und nutzt: Tage bis zum Abflug, Ferien ja/nein, Preis gegenüber dem bei Google üblichen, Richtung der letzten 3 und 7 Tage, Abstand zum bisher tiefsten Preis dieses Abflugtags und zu den Nachbartagen. Ab 60 % rät der Radar zum Abwarten, unter 30 % zum Buchen.</p>
-    <p>Geprüft wird es wie im echten Leben: lernen nur mit Daten vor einem Stichtag, dann die Tage danach vorhersagen. Ob ein Preis in den nächsten 14 Tagen <i>steigt</i>, ließ sich so bisher nicht besser vorhersagen als mit einer Pauschalquote – deshalb gibt es dazu keine Pfeile, solange das so bleibt.</p>
+    <h2>Abwarten oder buchen?</h2>
+    <p>Der Radar vergleicht bei allen Abflügen, die höchstens noch 14 Tage entfernt oder schon vorbei sind: <b>Was kostete der Flug 14 Tage vor Abflug, und was kostete er früher?</b> Das ist reine Beobachtung, ohne Modell. „Abwarten“ rät er nur, wenn es bis dahin in fast jeder Abflugwoche günstiger wurde. Kostet ein Flug schon so wenig wie sonst nur an jedem vierten Abflugtag, heißt es „Jetzt buchen“.</p>
+    <div class="tscroll" id="waitTable"></div>
+    <p class="mini" id="waitNote"></p>
+    <h3 style="margin-top:14px">Wird es in den nächsten 14 Tagen günstiger?</h3>
+    <p>Diese Wahrscheinlichkeit schätzt ein Modell aus Tagen bis zum Abflug, Ferien, Preisbewegung der letzten 3 und 7 Tage, Abstand zum bisher tiefsten Preis und zu den Nachbartagen. Ob ein Preis <i>steigt</i>, ließ sich bisher nicht verlässlich vorhersagen – deshalb gibt es dazu keine Pfeile.</p>
     <p class="mini" id="modelNote"></p>
     <h3 style="margin-top:14px">Konfidenz der Pfeile</h3>
     <p class="mini">Jede Aussage „wird noch günstiger“ bekommt eine Konfidenz aus dem Rückblick-Test: Wie oft wurde es bei Vorhersagen mit mindestens dieser Wahrscheinlichkeit wirklich noch günstiger? Hoch heißt: mindestens 65 % Treffer und deutlich besser als ohne Modell.</p>
     <div id="confTable"></div>
     <h3 style="margin-top:14px">Prognose-Tagebuch: was der Rat später wirklich gebracht hat</h3>
-    <p class="mini">Der Rückblick-Test oben ist nachgestellt. Hier steht der echte Rat von damals: Der Radar notiert je Abflugtag, was die Seite geraten hat, und prüft nach 30 Tagen (oder beim Abflug) an den tatsächlich beobachteten Preisen, ob es stimmte. „Abwarten“ stimmt, wenn der Preis danach um mehr als 3 % fiel – „buchen“, wenn nicht.</p>
+    <p class="mini">Der Rückblick-Test oben ist nachgestellt. Hier steht der echte Rat von damals: Der Radar notiert je Abflugtag, was die Seite geraten hat, und schaut 14 Tage vor Abflug nach, was der Flug dann kostet. „Abwarten“ stimmt, wenn er mehr als 3 % günstiger ist, „buchen“, wenn nicht. „Beobachten“ stimmt, wenn er bis dahin irgendwann so günstig war.</p>
     <div id="diary"></div>
     <h3 style="margin-top:14px">Preisstufen der Airlines</h3>
     <p class="mini">Airlines verkaufen in festen Tarifstufen. Ist die günstigste Stufe weg, springt der Preis auf die nächste. Diese Stufen hat der Radar bisher gesehen (Hamburg → Gran Canaria / zurück):</p>
@@ -708,14 +711,14 @@ function gauge(gi,p){
 const CONF=['niedrig','mittel','hoch'];
 function confLine(cf){
   if(!cf)return '<div class="conf mini">Keine klare Richtung – daher keine Konfidenz-Angabe.</div>';
-  const what=cf.k==='up'?'<b style="color:var(--buy)">▲ steigt eher</b>':'<b style="color:var(--good)">▼ wird binnen 30 Tagen eher noch günstiger</b>';   // „steigt“ nur, wenn im Test treffsicher
+  const what=cf.k==='up'?'<b style="color:var(--buy)">▲ steigt eher</b>':'<b style="color:var(--good)">▼ wird binnen 14 Tagen eher noch günstiger</b>';   // „steigt“ nur, wenn im Test treffsicher
   const ev=cf.hit!=null?`Vergleichbare Prognosen lagen im Rückblick-Test in ${cf.min?'mindestens ':''}${Math.round(cf.hit*100)} % der Fälle richtig (ohne Modell: ${Math.round(cf.base*100)} %, ${cf.hn.toLocaleString('de-DE')} Testfälle).`
     :'Für so eindeutige Prognosen gibt es noch zu wenige Testfälle – die Stufe ergibt sich aus Wahrscheinlichkeit und Datenmenge.';
   return `<div class="conf"><span class="cm c${cf.lvl}" aria-hidden="true"><i></i><i></i><i></i></span><span>${what} · Konfidenz <b>${CONF[cf.lvl]}</b><br><span class="mini">${ev}</span></span></div>`;
 }
 function fcBlock(fc){
   if(!fc)return '<p class="mini">Prognose: noch zu wenig vergleichbare Preisverläufe für diesen Vorlauf.</p>';
-  const lw=fc.lower==null?'':`<div style="margin-top:4px"><b style="font-size:14px">Binnen 30 Tagen noch günstiger: ${fc.lower>.9?'über 90':Math.round(fc.lower*100)} %</b>${fc.lower>=.3&&fc.save!=null?` <span class="mini">(im Rückblick dann im Schnitt ${fc.save>.25?'über 25':Math.round(Math.max(fc.save,.03)*100)} % günstiger)</span>`:''}</div>`;
+  const lw=fc.lower==null?'':`<div style="margin-top:4px"><b style="font-size:14px">Binnen 14 Tagen noch günstiger: ${fc.lower>.9?'über 90':Math.round(fc.lower*100)} %</b>${fc.lower>=.3&&fc.save!=null?` <span class="mini">(tiefster Preis dann im Schnitt ${Math.round(Math.max(fc.save,.03)*100)} % niedriger)</span>`:''}</div>`;
   if(!(fc.deps>=20))return lw?`<div class="fc">${lw}${confLine(fc.cf)}</div>`:'';
   const u=Math.round(fc.up*100),d=Math.round(fc.down*100),f=Math.max(0,100-u-d);
   return `<div class="fc">${lw}${lw?confLine(fc.cf):''}
@@ -756,7 +759,7 @@ function legCard(r,day,pax,title){
       ${gauge(v[4],p)}
       ${fcBlock(a?.fc)}
       ${ladderBlock(r,fl,a?.next)}
-      <p class="mini">${a?.by?`Laut Kurve spätestens bis ${fD(a.by)} buchen, danach wird es spürbar teurer. `:''}${a?.n>1?`Tiefster beobachteter Preis: ${fP(a.low)} (${a.n} Abrufe).`:''}${a?.ch7?` Letzte 7 Tage: ${a.ch7>0?'+':''}${fP(a.ch7)}.`:''}</p>
+      <p class="mini">${a?.n>1?`Tiefster beobachteter Preis: ${fP(a.low)} (${a.n} Abrufe).`:''}${a?.ch7?` Letzte 7 Tage: ${a.ch7>0?'+':''}${fP(a.ch7)}.`:''}</p>
       <p class="mini">${a?.yoy?`Vorjahr (gleicher Wochentag): damals bei gleichem Vorlauf ${fP(a.yoy.at)}, Tiefstpreis ${fP(a.yoy.low)}.`:`Vorjahresvergleich: ab ${MNL[pd(D.today).getMonth()]} ${pd(D.today).getFullYear()+1} – der Radar speichert seit Dezember 2026 jeden Preis.`} ${demandLine(day,r)}</p></div>
     ${fl.map(f=>`<div class="flt"><span class="al">${esc(al(f[1]))}</span><span class="mini">${esc(f[3]||'')}–${esc(f[4]||'')} · ${esc(f[2]||'')}</span><span class="price" style="font-size:17px">${fP(f[0])}</span></div>`).join('')}
     ${pax>1?`<div class="mini" style="margin-top:6px">${pax} Personen: ab ${fP(p*pax)} (falls genug Plätze zum Bestpreis)</div>`:''}`}
@@ -1284,18 +1287,20 @@ function renderInfo(){
   lineChart($('#curveChart'),[mk(c.prior_normal,'var(--good)',1),mk(c.prior_holiday,'var(--buy)',1),mk(c.normal,'var(--good)'),mk(c.holiday,'var(--buy)')],
     {flip:true,y0:0,fy:v=>`${v>=0?'+':'−'}${Math.abs(Math.round(v))} %`,xt:[[180,'180 Tage vorher'],[90,'90'],[30,'30'],[0,'Abflug']]});
   $('#curveNote').innerHTML=`<span style="color:var(--good);font-weight:600">Normale Wochen</span> · <span style="color:var(--buy);font-weight:600">Ferien & Feiertage</span> · gestrichelt = Startannahme. Lernstand: normal ${Math.round(c.learn.normal*100)} %, Ferien ${Math.round(c.learn.holiday*100)} % (${c.pairs.toLocaleString('de-DE')} Preisänderungen ausgewertet). Prozent = bisheriger durchschnittlicher Aufschlag gegenüber Buchung 180 Tage vorher (nur zur Orientierung).`;
-  const M=D.model||{},Lw=M.low,sim=Lw?.sim;
-  $('#modelNote').textContent=`Datenbasis: ${(M.cases||0).toLocaleString('de-DE')} Preisbeobachtungen, Modell gelernt aus ${(Lw?.n_train||0).toLocaleString('de-DE')} Fällen (${Lw?.deps||0} Abflugtage).`+
-    (Lw?.bss!=null?` Rückblick-Test (${Lw.n.toLocaleString('de-DE')} Fälle): ${Lw.bss>0?`${Math.round(Lw.bss*100)} % treffsicherer als eine Pauschalquote`:'noch nicht besser als eine Pauschalquote'}.`:'')+(Lw?.cuts?` Vorsicht: Geprüft ist das bisher nur an ${Lw.cuts===1?'einem Zeitraum':`${Lw.cuts} Zeiträumen`} (${fD(Lw.from)} bis ${fD(Lw.to)}), weil die Preisdaten erst im Oktober beginnen.`:'')+
-    (sim?.n?` Wer beim Rat „Abwarten“ wartete, bis der Rat kippte (spätestens 14 Tage vorher), zahlte im Schnitt ${sim.paid<=0?`${Math.round(-sim.paid*100)} % weniger`:`${Math.round(sim.paid*100)} % mehr`} als bei sofortiger Buchung – billiger in ${Math.round(sim.cheaper*100)} %, teurer in ${Math.round(sim.dearer*100)} % von ${sim.n.toLocaleString('de-DE')} Fällen. Zum Vergleich: der frühere Rat nach der Kurve führte im selben Test zu rund 3 % Mehrkosten.`:'')+
-    (Lw?.up_bss!=null?` „Steigt in 14 Tagen“: Skill ${Math.round(Lw.up_bss*100)} % – zu wenig für eine Aussage.`:'');
+  const M=D.model||{},Lw=M.low,pc=x=>`${x<0?'−':'+'}${Math.abs(Math.round(x*100))} %`;
+  {const WR=M.wait||{},rs=[`${D.home}-${D.dest}`,`${D.dest}-${D.home}`].filter(r=>WR[r]?.bins?.length),bins=[...new Set(rs.flatMap(r=>WR[r].bins.map(b=>`${b.lo}–${b.hi}`)))].sort((a,b)=>parseInt(a)-parseInt(b));
+    const cell=(r,k)=>{const b=WR[r].bins.find(b=>`${b.lo}–${b.hi}`===k);return b?`<td><i class="dot ${b.ok?'g':'y'}"></i><b>${pc(b.mean)}</b><div class="mini">günstiger in ${Math.round(b.cheaper*100)} %${b.ok?'':' · nicht verlässlich'}</div></td>`:'<td class="mini">noch nicht geprüft</td>'};
+    $('#waitTable').innerHTML=bins.length?`<table class="ct"><tr><th>Tage vor Abflug</th>${rs.map(r=>`<th>${esc(city(r.split('-')[0]))} → ${esc(city(r.split('-')[1]))}</th>`).join('')}</tr>${bins.map(k=>`<tr><td class="nw">${k}</td>${rs.map(r=>cell(r,k)).join('')}</tr>`).join('')}</table>`:'<p class="mini">Noch zu wenige abgeflogene Tage.</p>';
+    const w0=WR[rs[0]];
+    $('#waitNote').textContent=w0?`Prozent = Preis 14 Tage vor Abflug gegenüber dem Preis so viele Tage vorher. Üblich waren dann: ${rs.map(r=>`${city(r.split('-')[0])} → ${city(r.split('-')[1])} rund ${WR[r].q[1]} € (die mittlere Hälfte ${WR[r].q[0]}–${WR[r].q[2]} €)`).join(', ')}. Grundlage: ${w0.deps} Abflugtage vom ${fD(w0.from)} bis ${fD(w0.to)} – also erst eine Saison. Ob es im Frühjahr und Sommer genauso läuft, zeigt sich mit der Zeit; die Tabelle rechnet sich bei jedem Lauf neu.`:'';}
+  $('#modelNote').textContent=Lw?.bss!=null?`Rückblick-Test wie im echten Leben, je Woche nur aus Vergangenem gelernt: ${Lw.weeks.length} Wochen (${fD(Lw.from)} bis ${fD(Lw.to)}), ${Lw.n.toLocaleString('de-DE')} Fälle. ${Lw.bss>0?`${Math.round(Lw.bss*100)} % treffsicherer als eine Pauschalquote`:'Nicht besser als eine Pauschalquote'}${Lw.ci?` (mit 95 % Sicherheit zwischen ${Math.round(Lw.ci[0]*100)} und ${Math.round(Lw.ci[1]*100)} %)`:''}${Lw.weeks.every(w=>w[2]>0)?', in jeder dieser Wochen besser':''}.`:'';
   const cal=Lw?.cal,LB=['unter 20 %','20–40 %','40–60 %','60–80 %','über 80 %'];
   const tot=cal?cal.reduce((x,r)=>x+r[0],0):0,cbase=cal?cal.reduce((x,r)=>x+r[1],0)/(tot||1):0;
   $('#confTable').innerHTML=cal&&tot?`<table class="ct"><tr><th>Vorhergesagt: noch günstiger</th><th>Testfälle</th><th>wurde wirklich günstiger</th></tr>${cal.map((r,i)=>r[0]?`<tr><td>${LB[i]}</td><td>${r[0].toLocaleString('de-DE')}</td><td><b>${Math.round(r[1]/r[0]*100)} %</b></td></tr>`:'').join('')}</table><p class="mini">Ohne Modell (Grundrate im Test): ${Math.round(cbase*100)} %. Je höher die vorhergesagte Wahrscheinlichkeit, desto öfter wurde es wirklich günstiger – so soll es sein.</p>`:'<p class="mini">Noch kein Rückblick-Test möglich.</p>';
   const Dy=M.diary,dr=(t,x,ok)=>x[0]>=10?`<tr><td>${t}</td><td>${x[0].toLocaleString('de-DE')}</td><td><b>${Math.round(x[1]/x[0]*100)} %</b> ${ok}</td><td>${x[2]==null?'–':`${x[2]<0?'−':'+'}${Math.abs(Math.round(x[2]*100))} %`}</td></tr>`:`<tr><td>${t}</td><td>${x[0]}</td><td colspan="2" class="mini">noch zu wenig ausgewertet</td></tr>`;
-  $('#diary').innerHTML=!Dy?'':(Dy.wait[0]+Dy.buy[0]?`<table class="ct"><tr><th>Rat</th><th>ausgewertet</th><th>lag richtig</th><th title="tiefster beobachteter Preis im Fenster, verglichen mit dem Preis am Tag des Rats">Tief danach</th></tr>${dr('Abwarten / beobachten',Dy.wait,'wurde günstiger')}${dr('Jetzt buchen / guter Zeitpunkt',Dy.buy,'wurde nicht günstiger')}</table>`+
-    (Dy.cal.some(c=>c[0]>=10)?`<p class="mini">Wahrscheinlichkeit „noch günstiger“ und was danach passierte: ${Dy.cal.map((c,i)=>c[0]>=10?`${LB[i]} → ${Math.round(c[1]/c[0]*100)} % (${c[0]})`:'').filter(Boolean).join(' · ')}.</p>`:''):'')+
-    `<p class="mini">Notiert seit ${Dy.since?fDL(Dy.since):'–'} · ${Dy.open.toLocaleString('de-DE')} Ratschläge warten noch auf ihr Ergebnis${Dy.next&&!(Dy.wait[0]+Dy.buy[0])?` – die ersten sind ab ${fDL(Dy.next)} fertig`:''}.</p>`;
+  $('#diary').innerHTML=!Dy?'':(Dy.wait[0]+Dy.watch[0]+Dy.buy[0]?`<table class="ct"><tr><th>Rat</th><th>ausgewertet</th><th>lag richtig</th><th title="Preis 14 Tage vor Abflug (bei „Beobachten“: tiefster Preis bis dahin), verglichen mit dem Preis am Tag des Rats">Preis dann</th></tr>${dr('Abwarten',Dy.wait,'wurde günstiger')}${dr('Beobachten',Dy.watch,'war zwischendurch günstiger')}${dr('Jetzt buchen / guter Zeitpunkt',Dy.buy,'wurde nicht günstiger')}</table>`+
+    (Dy.cal.some(c=>c[0]>=10)?`<p class="mini">Wahrscheinlichkeit „binnen 14 Tagen günstiger“ und was danach passierte: ${Dy.cal.map((c,i)=>c[0]>=10?`${LB[i]} → ${Math.round(c[1]/c[0]*100)} % (${c[0]})`:'').filter(Boolean).join(' · ')}.</p>`:''):'')+
+    `<p class="mini">Notiert seit ${Dy.since?fDL(Dy.since):'–'} · ${Dy.open.toLocaleString('de-DE')} Ratschläge warten noch auf ihr Ergebnis${Dy.next&&!(Dy.wait[0]+Dy.watch[0]+Dy.buy[0])?` – die ersten sind ab ${fDL(Dy.next)} fertig`:''}.</p>`;
   $('#ladders').innerHTML=Object.entries(M.ladder||{}).map(([r,ls])=>`<p class="mini" style="margin:8px 0 2px"><b>${r.replace('-',' → ')}</b></p>`+Object.entries(ls).filter(([,v])=>v.length>2).map(([a,v])=>`<div class="mini">${esc(al(a))}</div><div class="ladder">${v.slice(0,16).map(x=>`<span>${x} €</span>`).join('')}</div>`).join('')).join('');
   const dm=Object.entries(D.demand||{}).sort();
   if(dm.length){$('#demandCard').hidden=false;

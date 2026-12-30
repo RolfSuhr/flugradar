@@ -3,7 +3,7 @@ import csv, gzip, io, json
 from datetime import datetime, timezone
 from pathlib import Path
 
-FIELDS = ["ts", "src", "o", "d", "day", "min", "al", "n"]
+FIELDS = ["ts", "src", "o", "d", "day", "min", "al", "n", "p2", "dep"]   # min leer = geprüft, kein Direktflug · p2 = zweitgünstigster Preis · dep = Abflugzeit des günstigsten
 
 
 def now_iso():

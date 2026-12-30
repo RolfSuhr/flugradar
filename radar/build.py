@@ -85,14 +85,14 @@ def main():
     direct = [f"{C.HOME}-{C.DEST}", f"{C.DEST}-{C.HOME}"]
     dhist = {r: st.hist.get(r, {}) for r in direct}
     curve = predict.fit(dhist, hdays)
-    # Typischer Preis je Abflugtag (Google) → Prognose-Modell + Test an zurückgehaltenen Tagen
-    typ = {(r, d): v for r, m in st.typ.items() for d, v in m.items() if v}          # gemerkt (auch vergangene Tage)
-    typ.update({tuple(k.split("|")): e["i"][3] for k, e in st.px.items() if e.get("i") and e["i"][3]})
+    # Googles „typischer Preis“ bleibt aus den Modellen draußen: gespeichert ist nur der heutige Stand (Wissen aus der Zukunft für
+    # vergangene Tage), und er bringt nichts (Skill 0,232 mit und ohne)
+    typ = {}
     tab = predict.train(dhist, typ, hdays)
     bt = predict.backtest(dhist, typ, hdays)
-    lowm = predict.train_low(dhist, typ, hdays)          # „binnen 30 Tagen noch günstiger?“ (Regression)
+    lowm = predict.train_low(dhist, typ, hdays)          # „binnen 14 Tagen noch günstiger?“ (Regression)
     btl = predict.backtest_low(dhist, typ, hdays)         # Rückblick wie im echten Leben (nur damals bekanntes Wissen)
-    up_ok = bool(btl and (btl.get("up_bss") or 0) >= predict.UP_SKILL)
+    wrec = predict.wait_record(dhist, today)             # Warte-Bilanz: Preis 14 Tage vor Abflug gegenüber früher
     sh = [h for h in holidays.load(store, today) if h.get("reg") == "DE-SH" and h.get("type") == "school"]   # Ferienstrom (Familie: SH)
     lms = predict.lastminute_stats(dhist, today, f"{C.HOME}-{C.DEST}", sh)
 
@@ -134,18 +134,18 @@ def main():
                 fc = predict.forecast(tab, predict.feature_key(r, day, today, p, ser, typ, hdays))
                 # nur mit Zeit zum Warten (das Modell ist für > 14 Tage vor Abflug getestet)
                 lf = predict.low_forecast(lowm, r, day, today, p, ser, typ, hdays, dhist[r]) if (d0 - today).days > 14 else None
-                cf = predict.confidence_low(lf, btl) if btl and (btl.get("bss") or 0) > 0.05 else None
+                cf = predict.confidence_low(lf, btl) if predict.low_ok(btl) else None
                 if fc:
                     # „noch günstiger“ kommt jetzt aus dem besseren Modell (kurz vor Abflug keine Aussage)
                     fc["lower"], fc["save"] = (lf["p"], predict.exp_saving(lf, btl)) if lf else (None, None)
-                    if not cf and up_ok:
+                    if not cf and predict.up_ok(btl):
                         cf = predict.confidence(fc, bt)
                         cf = cf if cf and cf["k"] == "up" else None
                     fc["cf"] = cf
                 elif lf:
                     fc = {"deps": 0, "lower": lf["p"], "save": predict.exp_saving(lf, btl), "cf": cf}
                 adv = predict.advise(day, today, p, ser, curve, nb, hdays, gi, fc, lf, btl, lms.get(r),
-                                     predict.flow(r == f"{C.HOME}-{C.DEST}", day, sh))
+                                     predict.flow(r == f"{C.HOME}-{C.DEST}", day, sh), wrec.get(r))
                 adv["next"] = _next_step(lad[r], fl)
                 adv["yoy"] = _yoy(dhist[r], d0, today)
             e = st.px.get(f"{r}|{day}") or {}
@@ -193,8 +193,8 @@ def main():
         "ground": [list(x) for x in ground.LINKS],
         "lm": {"aps": C.LM, "kiel": C.KIEL, "h": C.H_LM},
         "model": {"backtest": bt, "cases": (tab.get(()) or [0])[0], "h": predict.H,
-                  "low": {**(btl or {}), "n_train": (lowm or {}).get("n"), "deps": (lowm or {}).get("deps"),
-                          "base_train": (lowm or {}).get("base"), "p_wait": predict.P_WAIT, "p_buy": predict.P_BUY, "up_ok": up_ok},
+                  "wait": wrec, "low": {**(btl or {}), "n_train": (lowm or {}).get("n"), "deps": (lowm or {}).get("deps"),
+                          "base_train": (lowm or {}).get("base"), "p_wait": predict.P_WAIT, "p_buy": predict.P_BUY, "up_ok": predict.up_ok(btl)},
                   "diary": diary.summary(dia),
                   "lm": lms, "flow": predict.flow_tips(D, f"{C.HOME}-{C.DEST}", f"{C.DEST}-{C.HOME}", sh, today),
                   "ladder": {r: {al: sorted(int(k) for k, n in v.items() if n >= 2)

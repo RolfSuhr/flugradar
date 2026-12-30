@@ -239,5 +239,8 @@ def run(G, st, rows, ts, today, stats, google_ok=False, hol=()):
             if (o, d) in direct:
                 st.add_hist(r, day, today.isoformat(), p)
             s["days"] += 1
+        if (o, d) in direct:                                        # geprüft, kein Direktflug
+            rows += [{"ts": ts, "src": "s", "o": o, "d": d, "day": x, "min": "", "al": "", "n": 0} for x in done
+                     if d0 <= x <= d1 and x not in got and x >= lo_day]
     s["left"] = a["left"] - s["calls"]
     stats["serp"] = s

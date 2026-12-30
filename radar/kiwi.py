@@ -87,6 +87,9 @@ def run(st, rows, ts, today, stats):
                         st.px.setdefault(f"{o}-{d}|{day}", {})[key] = [ts, [[p, "", "", "", "", 0, "Kiwi"]]]
                         rows.append({"ts": ts, "src": key, "o": o, "d": d, "day": day, "min": p, "al": "", "n": 1})
                         s["days"] += 1
+                    if direct:                                     # geprüft, aber kein Direktflug: festhalten (sonst nicht von „nicht abgefragt“ zu trennen)
+                        rows += [{"ts": ts, "src": key, "o": o, "d": d, "day": x, "min": "", "al": "", "n": 0}
+                                 for k in range((b - a).days + 1) if (x := (a + timedelta(days=k)).isoformat()) not in got]
                     a = b + timedelta(days=1)
                     time.sleep(1.0)                                    # schonend: höchstens 1 Abruf pro Sekunde
         F.pop("stop", None)
@@ -105,7 +108,7 @@ def lm_pairs():
     return {p for a in C.LM if a != C.HOME for p in ((C.DEST, a), (a, C.DEST))}
 
 
-def legs(st, need, ts, today, stats):
+def legs(st, need, rows, ts, today, stats):
     """Nonstop-Preise der Zwischenstopp-Teilstrecken und Last Minute; erst nie geholte/nahe Fenster. F.done[strecke][monatsfenster] = Zeitpunkt."""
     F = st.flags.setdefault("kiwi_legs", {})
     now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -150,6 +153,8 @@ def legs(st, need, ts, today, stats):
             for k in range(lo, hi + 1):
                 day = (today + timedelta(days=k)).isoformat()
                 key = f"{o}-{d}|{day}"
+                if i == 0 and (o, d) in LM:                      # lückenlose Reihe für ein späteres Last-Minute-Modell (leer = kein Angebot)
+                    rows.append({"ts": ts, "src": "k", "o": o, "d": d, "day": day, "min": got.get(day, ""), "al": "", "n": int(day in got)})
                 if day in got:
                     st.px.setdefault(key, {})["k"] = [ts, [[got[day], "", "", "", "", 0, ""]]]
                     s["days"] += 1

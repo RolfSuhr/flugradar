@@ -86,19 +86,19 @@ def fit(hist, hdays):
 LEVEL = {1: "sehr günstig", 2: "günstig", 3: "üblich", 4: "eher teuer", 5: "teuer"}
 
 
-def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=None, lf=None, btl=None, lm=None, fl=0):
+def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=None, lf=None, btl=None, lm=None, fl=0, wr=None):
     """Ampel + Begründung für einen Abflugtag.
     series: {JJJJMMTT: preis}; gi: Googles Einschätzung [stufe, preis, typisch, diff, von, bis];
-    lf: low_forecast (binnen 30 Tagen noch günstiger?), btl: backtest_low (nur nutzen, wenn im Rückblick treffsicher)."""
-    L0 = (date.fromisoformat(dep) - today).days
+    lf: low_forecast (binnen W Tagen noch günstiger?), btl: backtest_low; wr: Warte-Bilanz dieser Strecke (wait_record).
+    „Abwarten“ nur, wo die Bilanz es belegt; sonst sagt der Text, was nicht belegt ist."""
+    dd = date.fromisoformat(dep)
+    L0 = (dd - today).days
     g = "holiday" if dep in hdays else "normal"
     f = curve["f"][g]
     L0c = min(L0, LMAX)
     exp = {L: price * math.exp(f[L] - f[L0c]) for L in range(1, L0c)}
-    best_L = min(exp, key=exp.get) if exp else L0c
-    saving = 1 - exp[best_L] / price if exp else 0.0
+    saving = 1 - min(exp.values()) / price if exp else 0.0
     rise14 = (math.exp(f[max(L0c - 14, 0)] - f[L0c]) - 1) if L0c > 1 else 0.0
-    by = None     # „spätestens buchen bis“ aus der Kurve entfällt: im Rückblick-Test ohne Vorhersagekraft
     vals = [v for v in series.values() if v]
     low, n = (min(vals) if vals else price), len(vals)
     ch7 = None
@@ -107,17 +107,14 @@ def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=N
     if len(recent) >= 2:
         ch7 = round(price - recent[0], 2)
     rel = price / neighbors_med if neighbors_med else 1.0
-    conf = curve["learn"][g]
     lvl, typ, lo, hi = (gi[0], gi[2], gi[4], gi[5]) if gi and len(gi) >= 6 else (None, None, None, None)
     rng = f" ({lo:.0f}–{hi:.0f} €)" if lo and hi else ""
-    solid = lambda k: fc and fc["deps"] >= k
-    low_ok = bool(lf and btl and (btl.get("bss") or 0) > 0.05)       # Modell war im Rückblick klar besser als Pauschalquote
-    up_ok = bool(btl and (btl.get("up_bss") or 0) >= UP_SKILL)
-    sim = (btl or {}).get("sim") or {}
-    ev = (f" Im Rückblick-Test zahlte, wer bei diesem Rat wartete, im Schnitt {-sim['paid']:.0%} weniger als bei sofortiger Buchung"
-          + (f" (bisher nur geprüft mit Preisen vom {_dm(btl['from'])} bis {_dm(btl['to'])} und {sim['deps']} Abflugtagen)."
-             if sim.get("deps") and btl.get("from") else ".")
-          if sim.get("n", 0) >= 50 and (sim.get("paid") or 0) < -0.01 else "")
+    p = lf["p"] if lf and low_ok(btl) else None              # nur, wenn das Modell im Rückblick besser als die Pauschalquote war
+    wb = next((b for b in (wr or {}).get("bins", []) if b["lo"] <= L0 <= b["hi"]), None)
+    proven = [b for b in (wr or {}).get("bins", []) if b["ok"]]
+    q25 = (wr or {}).get("q", [None])[0]
+    frist = _dm((dd - timedelta(days=FRIST)).isoformat())
+    gepr = f"Geprüft nur an Abflügen vom {_dm(wr['from'])} bis {_dm(wr['to'])[:-1]}." if wr else ""
     if L0 <= 3:
         s, t = "buy", "Abflug in wenigen Tagen – jetzt buchen, wenn es passt."
     elif L0 <= 14 and lm and lm["n"] >= 8:
@@ -125,7 +122,7 @@ def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=N
         sh_, md = lm["k"] / lm["n"], lm.get("med")
         s = "good" if sh_ >= 0.6 and (md is None or md <= 0) else "buy"
         t = (f"Kurz vor Abflug: Bisher gab es auf dieser Strecke in den letzten 14 Tagen in {lm['k']} von {lm['n']} Fällen zwischendurch "
-             f"einen mindestens 3 % günstigeren Preis" + (f" (3 Tage vorher im Mittel {md:+.0%} ggü. 14 Tage vorher)" if md is not None else "")
+             f"einen mindestens 3 % günstigeren Preis" + (f" (3 Tage vorher im Mittel {_ch(md)} als 14 Tage vorher)" if md is not None else "")
              + " – noch wenig Erfahrung. "
              + ("Wer flexibel ist, schaut täglich; wer fest plant, bucht jetzt – Flüge können ausbuchen." if s == "good"
                 else "Jetzt buchen, wenn der Preis passt."))
@@ -133,37 +130,66 @@ def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=N
         s, t = "buy", "Kurz vor Abflug: Jetzt buchen, wenn der Preis passt – Flüge können ausbuchen."
     elif lvl == 1:
         s, t = "buy", f"Ungewöhnlich günstig – unter dem üblichen Preisbereich{rng}. Zuschlagen."
-    elif low_ok and lf["p"] >= P_WAIT and L0 > 21 and lvl != 2:
-        s, t = "wait", (f"In {_pct(lf['p'])} ähnlicher Fälle wurde es binnen 30 Tagen noch günstiger "
-                        f"(im Schnitt {_sav(exp_saving(lf, btl))}). Abwarten und beobachten.{ev}")
-    elif low_ok and lf["p"] >= P_WAIT and lvl != 2:        # 15–21 Tage: Warten lohnt oft noch, wird aber riskant
-        s, t = "watch", (f"Kann noch fallen (in {_pct(lf['p'])} ähnlicher Fälle) – so kurz vor Abflug aber nur wenige Tage "
-                         f"beobachten und spätestens 14 Tage vorher buchen.")
+    elif q25 and price <= q25:
+        s, t = "buy", (f"Schon sehr günstig: Selbst 14 Tage vor Abflug kostete dieser Flug bisher nur an jedem vierten Abflugtag "
+                       f"{q25:.0f} € oder weniger. Zuschlagen.")
+    elif wb and wb["ok"] and price <= wr["q"][1]:             # schon unter dem üblichen Preis am Fristtag: eigene Bilanz
+        wl = wr.get("low")
+        if wl and wl["ok"]:
+            s, t = "wait", (f"Spätestens am {frist} buchen (14 Tage vor Abflug). Der Preis ist schon günstig, fiel bei so günstigen Flügen bis dahin "
+                            f"aber trotzdem im Schnitt um {_pz(-wl['mean'])}, in {_pct(wl['cheaper'])} der Fälle. {gepr}")
+        else:
+            s, t = "good", (f"Schon günstig: 14 Tage vor Abflug kostete dieser Flug bisher rund {wr['q'][1]:.0f} €. Buchen ist okay. Ob er von hier aus "
+                            f"noch weiter fällt, ist nicht belegt.")
+    elif wb and wb["ok"]:
+        s, t = "wait", (f"Spätestens am {frist} buchen (14 Tage vor Abflug). Bisher war dieser Flug dann im Schnitt {_pz(-wb['mean'])} günstiger als "
+                        f"{wb['lo']}–{wb['hi']} Tage vorher, in {_pct(wb['cheaper'])} der Fälle. Üblich waren dann rund {wr['q'][1]:.0f} €. {gepr}")
+    elif p is not None and p >= P_WAIT:
+        s = "watch"
+        t = (f"Kann noch fallen: In {_pct(p)} ähnlicher Fälle wurde es binnen {W} Tagen günstiger. "
+             + (f"Nur wenige Tage beobachten und spätestens am {frist} buchen." if L0 <= 21 else
+                f"Beobachten und zugreifen, wenn er fällt. Langes Warten lohnt sich auf dieser Strecke nicht verlässlich: 14 Tage vor Abflug "
+                f"war es im Schnitt {_ch(wb['mean'])}, in {_pct(1 - wb['cheaper'])} der Fälle aber nicht günstiger." if wb else "Ob sich langes Warten lohnt, ist so früh noch nicht geprüft."))
     elif lvl == 5 and L0 > 30:
         s, t = "watch", f"Gerade teuer – über dem üblichen Bereich{rng}. Beobachten oder anderen Tag nehmen."
     elif rel >= 1.25 and L0 > 30:
         s, t = "watch", "Die Tage drumherum sind deutlich günstiger – wenn möglich ausweichen, sonst beobachten."
-    elif up_ok and solid(20) and fc["up"] >= 0.5:
-        s, t = "buy", f"Steigt wahrscheinlich: in {fc['up']:.0%} ähnlicher Fälle binnen 14 Tagen teurer."
+    elif up_ok(btl) and fc and fc["deps"] >= 20 and fc["up"] >= 0.5:
+        s, t = "buy", f"Steigt wahrscheinlich: in {_pz(fc['up'])} ähnlicher Fälle binnen 14 Tagen teurer."
+    elif L0 > 21 and not wb and proven:                        # früher als je geprüft, näher am Abflug wurde es aber günstiger
+        s, t = "watch", (f"Noch zu früh für ein Urteil: So weit vor Abflug fehlt die Erfahrung. Bei Abflügen bis {_dm(wr['to'])} wurde es auf dieser "
+                         f"Strecke bis 14 Tage vorher deutlich günstiger – kein Grund zur Eile.")
     elif lvl == 2:
-        s, t = "buy", f"Günstig: unter dem typischen Preis von rund {typ:.0f} €. Gute Gelegenheit."
-    elif low_ok and lf["p"] < P_BUY:
-        s = "buy" if L0 <= 150 else "good"
-        t = (f"Günstiger wird es selten: nur in {_pct(lf['p'])} ähnlicher Fälle binnen 30 Tagen."
-             + (" Jetzt buchen ist eine gute Wahl." if s == "buy" else " Kein Grund zur Eile – aber Warten bringt meist nichts."))
-    elif low_ok:
-        s, t = "good", f"Offen: in {_pct(lf['p'])} ähnlicher Fälle wurde es binnen 30 Tagen noch etwas günstiger. Buchen ist okay."
+        s, t = ("buy" if wb or L0 <= 21 else "good"), f"Günstig: unter dem typischen Preis von rund {typ:.0f} €. Gute Gelegenheit."
+    elif L0 > 21 and not wb:
+        s, t = "good", "Noch zu früh für ein Urteil: So weit vor Abflug fehlt die Erfahrung. Buchen ist okay, wenn der Preis passt."
+    elif p is not None and p < P_BUY:
+        s, t = "buy", (f"Günstiger wird es selten: nur in {_pct(p)} ähnlicher Fälle binnen {W} Tagen"
+                       + (", und langes Warten hat auf dieser Strecke nicht verlässlich gespart" if wb else "") + ". Jetzt buchen ist eine gute Wahl.")
+    elif wb:
+        s, t = "good", (f"Buchen ist okay. Warten lohnt sich auf dieser Strecke nicht verlässlich: 14 Tage vor Abflug war es bisher im Schnitt "
+                        f"{_ch(wb['mean'])}, in {_pct(1 - wb['cheaper'])} der Fälle nicht günstiger.")
+    elif p is not None:
+        s, t = "good", f"Offen: In {_pct(p)} ähnlicher Fälle wurde es binnen {W} Tagen noch etwas günstiger. Buchen ist okay."
     else:
-        s, t = "good", "Guter Zeitpunkt – kein deutlicher Preisrückgang zu erwarten."
-    if rel <= 0.85 and "Nachbartage" not in t:
+        s, t = "good", "Kein klares Signal – buchen, wenn der Preis passt."
+    if rel <= 0.85 and s != "wait" and "Nachbartage" not in t:
         t += " Günstiger als die Nachbartage."
-    by_date = (date.fromisoformat(dep) - timedelta(days=by)).isoformat() if by else None
-    return {"s": s, "t": t, "by": by_date, "low": round(low, 2), "n": n, "ch7": ch7, "rel": round(rel, 2),
+    return {"s": s, "t": t, "by": None, "low": round(low, 2), "n": n, "ch7": ch7, "rel": round(rel, 2),
             "save": round(saving, 3), "r14": round(rise14, 3), "g": g, "lvl": lvl, "fc": fc, "lf": lf, "flow": fl}
 
 
+def _pz(x):
+    return f"{100 * x:.0f} %"
+
+
 def _pct(p):
-    return "über 90%" if p > 0.9 else "unter 10%" if p < 0.1 else f"{p:.0%}"
+    return "über 90 %" if p > 0.9 else "unter 10 %" if p < 0.1 else _pz(p)
+
+
+def _ch(x):
+    """mittlere Änderung in Worten: −0,05 → „5 % günstiger“"""
+    return "gleich teuer" if abs(x) < 0.005 else f"{_pz(abs(x))} {'günstiger' if x < 0 else 'teurer'}"
 
 
 def _sav(x):
@@ -206,7 +232,7 @@ def _near(pm, d, back=False, tol=2):
 
 
 def _samples(hist, typ, hdays, keep=None):
-    """Je (Abflugtag, Beobachtungstag): Merkmale + was in den 14/30 Tagen danach passierte."""
+    """Je (Abflugtag, Beobachtungstag): Merkmale + was in den 14 (y) bzw. 30 Tagen (low) danach passierte."""
     for route, ser in hist.items():
         for dep, obs in ser.items():
             if keep and not keep(dep):
@@ -285,7 +311,7 @@ def _wilson_lo(p, n, z=1.2816):
 
 
 def call(fc):
-    """Aussage wie im Kalender: ("up", p) = steigt eher · ("low", p) = binnen 30 Tagen noch günstiger · None"""
+    """Aussage wie im Kalender: ("up", p) = steigt eher · ("low", p) = binnen 14 Tagen noch günstiger · None"""
     if not fc or fc["deps"] < 20:
         return None
     if fc["up"] >= 0.45:
@@ -368,14 +394,88 @@ def feature_key(route, dep, today, price, series, typ, hdays):
     return (_lbk(max(L, 2)), _rbk(price / T) if T else 1, _mbk(math.log(price / prev)) if prev else 1, dep in hdays)
 
 
-# ---------------- „Wird es binnen 30 Tagen noch günstiger?“ – logistische Regression (Rückblick-getestet) ----------------
-# Ergebnis Rückblick-Test 30.12.2026 (nur damals bekanntes Wissen): Treffsicherheit +27 % ggü. Pauschalquote,
-# wer bei „Abwarten“ wartete, zahlte im Schnitt −8,6 % (alter Kurven-Rat: +3,1 %). Kurzfristiges „steigt“ ist nicht
-# vorhersagbar (Skill ≈ 0) – daher keine „steigt“-Aussagen mehr ohne nachgewiesene Treffsicherheit.
-W = 30                    # Fenster „noch günstiger“ (Tage)
+# ---------------- „Wird es binnen 14 Tagen noch günstiger?“ – logistische Regression (Rückblick-getestet) ----------------
+# 30.12.2026, nach einer Zweitprüfung: vorher 30 Tage, damit war aber nur EIN Stichtag prüfbar. Mit 14 Tagen sind es 6 Wochen-
+# Stichtage (Skill 0,23, in jeder Woche besser als die Pauschalquote, gut geeicht). Fast alles davon kommt aus Vorlauf und Ferien;
+# Marktbewegung, Preisstufen, Wochentag, eigener Verlauf brachten nichts. Kurzfristiges „steigt“ ist nicht vorhersagbar.
+W = 14                    # Fenster „noch günstiger“ (Tage)
+FRIST = 14                # „Abwarten“ endet so viele Tage vor Abflug
 L2 = 20.0                 # Strafe gegen Überanpassung (im Test bewährt)
 P_WAIT, P_BUY = 0.6, 0.3  # ab P_WAIT „abwarten“, unter P_BUY „jetzt buchen“
 UP_SKILL = 0.05           # „steigt“-Aussagen nur, wenn das Fächer-Modell im Rückblick so viel besser war
+
+
+def low_ok(btl):
+    """Modell im Rückblick sicher besser als die Pauschalquote? (untere Grenze des zweifach gruppierten 95-%-Bereichs)"""
+    return bool(btl and btl.get("ci") and btl["ci"][0] > 0)
+
+
+def up_ok(btl):
+    """„Steigt“ nur, wenn auch das im Rückblick sicher besser als die Pauschalquote war."""
+    return bool(btl and (btl.get("up_bss") or 0) >= UP_SKILL and btl.get("up_ci") and btl["up_ci"][0] > 0)
+
+
+def _boot2(f, ga, gb, n=300):
+    """95-%-Bereich, zweifach gruppiert (z. B. Abflugwoche × Beobachtungswoche): Alle Abflugtage erleben dieselben Marktwellen,
+    einfach gruppierte Bereiche sind deshalb viel zu eng. f(Gewichte) → Kennzahl."""
+    import numpy as np
+    rng = np.random.default_rng(1)
+    ia = np.unique([str(x) for x in ga], return_inverse=True)[1]
+    ib = np.unique([str(x) for x in gb], return_inverse=True)[1]
+    A, B, out = ia.max() + 1, ib.max() + 1, []
+    for _ in range(n):
+        w = np.bincount(rng.integers(0, A, A), minlength=A)[ia] * np.bincount(rng.integers(0, B, B), minlength=B)[ib]
+        if w.sum():
+            out.append(f(w.astype(float)))
+    return [round(float(x), 3) for x in np.percentile(out, [2.5, 97.5])]
+
+
+# ---------------- Warte-Bilanz: Was kostete der Flug 14 Tage vor Abflug, verglichen mit früher? ----------------
+WBINS = [(21, 28), (29, 42), (43, 56), (57, 70), (71, 100), (101, 150), (151, 220), (221, 330)]
+
+
+def wait_record(hist, today):
+    """Je Strecke und Vorlauf: Preis am Fristtag (erster beobachteter Preis ab 14 Tagen vor Abflug) ÷ Preis damals − 1, nur Abflüge,
+    deren Frist erreicht ist – ohne Modell. ok = belegt: 95-%-Bereich ganz unter −3 % UND in mindestens 80 % der Abflugwochen
+    (mindestens 4) im Schnitt mehr als 3 % günstiger. q: Preis am Fristtag, Viertel/Mitte/drei Viertel der Abflugtage;
+    low: dieselbe Bilanz nur für Fälle, deren Preis damals schon zwischen Viertel und Mitte lag.
+    Test an jeweils ausgelassenen Abflugwochen (30.12.2026, tools/prognose_test/warteregel.py): HAM→LPA −22 % je Fall
+    (95 %: −28 bis −14), LPA→HAM kein Gewinn (+1 %)."""
+    import numpy as np
+
+    def stat(q):
+        wk = sorted({x[2] for x in q})
+        if len(q) < 50 or len(wk) < 4:
+            return None
+        v = np.array([x[1] for x in q])
+        ci = _boot2(lambda w: (w * v).sum() / w.sum(), [x[2] for x in q], [x[3] for x in q])
+        wm = [float(np.mean([x[1] for x in q if x[2] == w])) for w in wk]
+        return {"n": len(q), "mean": round(float(v.mean()), 3), "ci": ci, "cheaper": round(float(np.mean(v < -0.0001)), 2),
+                "weeks": [round(x, 2) for x in wm], "ok": ci[1] < -TH and sum(x < -TH for x in wm) >= 0.8 * len(wm)}
+    res = {}
+    for route, ser in hist.items():
+        rows, ends = [], {}
+        for dep, obs in ser.items():
+            dd = date.fromisoformat(dep)
+            f = dd - timedelta(days=FRIST)
+            if f > today:
+                continue
+            pm = {_dt(k): v for k, v in obs.items() if v}
+            z = [d for d in pm if f <= d < dd]
+            if not z:
+                continue
+            ends[dep] = pm[min(z)]
+            for d0, p in pm.items():
+                L = (dd - d0).days
+                if d0 < f and L >= WBINS[0][0]:
+                    rows.append((L, ends[dep] / p - 1, dd.isocalendar()[:2], d0.isocalendar()[:2], p))
+        if not ends:
+            continue
+        q = [round(float(x)) for x in np.percentile(list(ends.values()), [25, 50, 75])]
+        bins = [{"lo": lo, "hi": hi, **b} for lo, hi in WBINS if (b := stat([x for x in rows if lo <= x[0] <= hi]))]
+        res[route] = {"bins": bins, "deps": len(ends), "from": min(ends), "to": max(ends), "q": q,
+                      "low": stat([x for x in rows if 29 <= x[0] <= 100 and q[0] < x[4] <= q[1]])}   # schon günstiger als üblich
+    return res
 
 
 def _feat(route, dep, d0, pm, lowsofar, typ, hdays, hist):
@@ -412,7 +512,7 @@ def _lowrows(hist, typ, hdays, keep, end):
                 m = min(fut) / p
                 prev, p14 = _near(pm, d0 - timedelta(days=7), back=True), _near(pm, d0 + timedelta(days=H))
                 yield {"x": _feat(route, dep, d0, pm, lo, typ, hdays, ser), "low": m - 1 < -TH, "s": math.log(min(m, 1.0)),
-                       "dep": dep, "d0": d0, "L": L, "p": p, "pm": pm, "route": route,
+                       "dep": dep, "d0": d0, "L": L, "p": p, "pm": pm, "route": route, "we": we,
                        "key": (_lbk(max(L, 2)), _rbk(p / T) if T else 1, _mbk(math.log(p / prev)) if prev else 1, dep in hdays),
                        "up": (math.log(p14 / p) > TH) if p14 and d0 + timedelta(days=H) < dd else None}
 
@@ -449,7 +549,7 @@ def _lowp(M, x):
 
 
 def low_forecast(M, route, dep, today, price, series, typ, hdays, hist):
-    """→ {p: Wahrscheinlichkeit, binnen 30 Tagen noch günstiger, save: erwartete Ersparnis beim Warten}."""
+    """→ {p: Wahrscheinlichkeit, binnen W Tagen noch günstiger, save: erwartete Ersparnis beim Warten}."""
     if not M:
         return None
     pm = {_dt(k): v for k, v in series.items() if v and _dt(k) < today}
@@ -459,67 +559,55 @@ def low_forecast(M, route, dep, today, price, series, typ, hdays, hist):
     return {"p": round(p, 2), "save": round(1 - math.exp(s), 3)}
 
 
-def backtest_low(hist, typ, hdays, cuts=3, step=10):
-    """Rückblick wie im echten Leben: lernen nur mit Daten vor dem Stichtag, testen auf den 10 Tagen danach.
-    → Treffsicherheit (Brier-Skill), Kalibrierung, Simulation „Abwarten befolgt“, Skill der alten „steigt“-Aussage."""
+def backtest_low(hist, typ, hdays, maxcuts=12, step=7, minrows=1500):
+    """Rückblick wie im echten Leben: je Montag (Stichtag) nur aus Fällen lernen, deren Ausgang davor bekannt war, testen auf den
+    7 Tagen danach. → Treffsicherheit (Brier-Skill) mit zweifach gruppiertem 95-%-Bereich, je Woche, Kalibrierung, „steigt“-Skill."""
+    import numpy as np
     end = _data_end(hist)
     if not end:
         return None
-    acc = {"n": 0, "b0": 0.0, "b1": 0.0, "u0": 0.0, "u1": 0.0, "un": 0}
-    cal = [[0, 0] for _ in range(5)]
-    sav = [[0, 0.0] for _ in range(5)]          # tatsächliche Ersparnis (Tief binnen 30 Tagen) je Wahrscheinlichkeitsklasse
-    sim, used, sdep = [], [], set()              # used: Stichtage mit genug Lernfällen (bei wenig Historie oft nur einer)
-    for k in range(cuts):
-        c = end - timedelta(days=W + step * (k + 1))
-        M = _fit_low(list(_lowrows(hist, typ, hdays, lambda d0, we: we < c, end)))
+    rows = list(_lowrows(hist, typ, hdays, lambda d0, we: True, end))
+    c0 = end - timedelta(days=W + step - 1)
+    c0 -= timedelta(days=c0.weekday())                       # Montag: die Zahlen springen nicht täglich
+    T, U, weeks = [], [], []
+    for k in range(maxcuts):
+        c = c0 - timedelta(days=step * k)
+        lern = [r for r in rows if r["we"] < c]
+        test = [r for r in rows if c <= r["d0"] < c + timedelta(days=step)]
+        M = _fit_low(lern) if len(lern) >= minrows and test else None
         if not M:
-            continue
-        used.append(c)
+            break
         cut = {r: {dep: {kk: v for kk, v in obs.items() if _dt(kk) < c} for dep, obs in ser.items()} for r, ser in hist.items()}
         tab = train(cut, typ, hdays)
         g = tab.get(())
         base_up = g[1] / g[0] if g and g[0] else None
-        test = list(_lowrows(hist, typ, hdays, lambda d0, we: c <= d0 < c + timedelta(days=step), end))
-        for r in test:
-            p, _ = _lowp(M, r["x"])
-            y = float(r["low"])
-            acc["n"] += 1
-            acc["b0"] += (M["base"] - y) ** 2
-            acc["b1"] += (p - y) ** 2
-            cal[min(4, int(p * 5))][0] += 1
-            cal[min(4, int(p * 5))][1] += int(y)
-            sav[min(4, int(p * 5))][0] += 1
-            sav[min(4, int(p * 5))][1] += 1 - math.exp(r["s"])
+        t = [(_lowp(M, r["x"])[0], float(r["low"]), M["base"], 1 - math.exp(r["s"]), (r["route"], date.fromisoformat(r["dep"]).isocalendar()[:2]), c)
+             for r in test]
+        weeks.append([c.isoformat(), len(t), round(1 - sum((p - y) ** 2 for p, y, *_ in t) / sum((b - y) ** 2 for _, y, b, *_ in t), 3)])
+        T += t
+        for r, x in zip(test, t):
             if r["up"] is not None and base_up is not None:
                 f = forecast(tab, r["key"])
-                acc["un"] += 1
-                acc["u0"] += (base_up - r["up"]) ** 2
-                acc["u1"] += ((f["up"] if f else base_up) - r["up"]) ** 2
-        # Simulation: wer am Start „abwarten“ hört und wartet, bis der Rat kippt (spätestens 14 Tage vorher)
-        for r in test:
-            dd, pm = date.fromisoformat(r["dep"]), r["pm"]
-            if r["L"] < 21 or _lowp(M, r["x"])[0] < P_WAIT:
-                continue
-            later = [d for d in sorted(pm) if r["d0"] <= d <= min(r["d0"] + timedelta(days=W), dd - timedelta(days=1))]
-            lo, paid = min(v for d, v in pm.items() if d <= r["d0"]), None
-            for d in later:
-                lo = min(lo, pm[d])
-                x = _feat(r["route"], r["dep"], d, pm, lo, typ, hdays, hist[r["route"]])
-                if (dd - d).days <= 14 or _lowp(M, x)[0] < P_WAIT or d == later[-1]:
-                    paid = pm[d]
-                    break
-            sim.append(paid / r["p"])
-            sdep.add((r["route"], r["dep"]))
-    if not acc["n"]:
+                U.append((f["up"] if f else base_up, float(r["up"]), base_up, x[4], c))
+    if not T:
         return None
-    return {"n": acc["n"], "bss": round(1 - acc["b1"] / acc["b0"], 3) if acc["b0"] else None,
-            "up_bss": round(1 - acc["u1"] / acc["u0"], 3) if acc["u0"] else None, "cal": cal,
+
+    def skill(S):
+        p, y, b = (np.array([x[i] for x in S]) for i in range(3))
+        fn = lambda w: 1 - (w * (p - y) ** 2).sum() / max(1e-9, (w * (b - y) ** 2).sum())
+        return round(float(fn(np.ones(len(p)))), 3), (_boot2(fn, [x[-2] for x in S], [x[-1] for x in S]) if len(weeks) >= 4 else None)
+    cal, sav = [[0, 0] for _ in range(5)], [[0, 0.0] for _ in range(5)]
+    for p, y, _, d, *_ in T:
+        i = min(4, int(p * 5))
+        cal[i][0] += 1
+        cal[i][1] += int(y)
+        sav[i][0] += 1
+        sav[i][1] += d
+    bss, ci = skill(T)
+    up_bss, up_ci = skill(U) if U else (None, None)
+    return {"n": len(T), "bss": bss, "ci": ci, "weeks": weeks[::-1], "cal": cal, "up_bss": up_bss, "up_ci": up_ci,
             "sav": [round(x[1] / x[0], 3) if x[0] >= CONF_MIN else None for x in sav],
-            "cuts": len(used), "from": min(used).isoformat(), "to": (max(used) + timedelta(days=step - 1)).isoformat(),
-            "sim": {"n": len(sim), "deps": len(sdep), "paid": round(sum(sim) / len(sim) - 1, 3) if sim else None,
-                    "cheaper": round(sum(x < 0.9999 for x in sim) / len(sim), 2) if sim else None,
-                    "dearer": round(sum(x > 1.0001 for x in sim) / len(sim), 2) if sim else None},
-            "end": end.isoformat()}
+            "from": weeks[-1][0], "to": (date.fromisoformat(weeks[0][0]) + timedelta(days=step - 1)).isoformat(), "end": end.isoformat()}
 
 
 def exp_saving(lf, btl):
@@ -532,7 +620,7 @@ def exp_saving(lf, btl):
 
 
 def confidence_low(lf, btl):
-    """Konfidenz für „wird binnen 30 Tagen noch günstiger“: Trefferquote derselben Wahrscheinlichkeitsklasse im
+    """Konfidenz für „wird binnen 14 Tagen noch günstiger“: Trefferquote derselben Wahrscheinlichkeitsklasse im
     Rückblick-Test. Stufe 2: ≥ 65 % und ≥ 15 Punkte über Grundrate · 1: ≥ 50 % und ≥ 5 Punkte darüber · sonst 0."""
     if not lf or lf["p"] < 0.5 or not btl:
         return None

@@ -65,7 +65,7 @@ def _store(res, st, rows, ts, today, stats, keep_empty=True):
                 f = [x for x in fl if x["o"] == a and x["d"] == b]
                 st.put_google(ts, a, b, day, f)
                 rows.append({"ts": ts, "src": "g", "o": a, "d": b, "day": day, "min": f[0]["p"] if f else "",
-                             "al": f[0]["al"] if f else "", "n": len(f)})
+                             "al": f[0]["al"] if f else "", "n": len(f), "p2": f[1]["p"] if len(f) > 1 else "", "dep": f[0]["dep"] if f else ""})
                 if kind == "direct" and f:
                     st.add_hist(f"{a}-{b}", day, today.isoformat(), f[0]["p"])
                     st.add_ladder(f"{a}-{b}", f)
@@ -103,7 +103,7 @@ def _ryanair(hubs, sub, st, rows, ts, today, stats, max_sec):
         if lo <= day <= hi:
             st.put_ryanair(ts, o, d, day, fare)
             rows.append({"ts": ts, "src": "r", "o": o, "d": d, "day": day, "min": fare["p"] if fare else "",
-                         "al": "FR" if fare else "", "n": 1 if fare else 0})
+                         "al": "FR" if fare else "", "n": 1 if fare else 0, "dep": fare["dep"] if fare else ""})
             if fare and {o, d} == {C.HOME, C.DEST}:
                 st.add_hist(f"{o}-{d}", day, today.isoformat(), fare["p"])
     stats["ryanair"] = {**rs, "legs": len(legs), "days": len(res)}
@@ -161,7 +161,7 @@ def main():
             return
         if a.only_kiwi:
             stats["mode"] = "kiwi"
-            kiwi.legs(st, sorted(plan.sam_groups(G, hubs)[1]), ts, today, stats)
+            kiwi.legs(st, sorted(plan.sam_groups(G, hubs)[1]), rows, ts, today, stats)
             print(f"[kiwi] Teilstrecken {stats.get('kiwi_legs')}")
             return
         q, due = plan.queue(G, st.px, today, now, a.budget)
@@ -207,7 +207,7 @@ def main():
             stats["kiwi"] = {"stopped": f"{type(e).__name__}: {e}"[:160]}
         print(f"[kiwi] {stats.get('kiwi')}")
         try:                                                     # Teilstrecken der Zwischenstopps
-            kiwi.legs(st, sorted(plan.sam_groups(G, hubs)[1]), ts, today, stats)
+            kiwi.legs(st, sorted(plan.sam_groups(G, hubs)[1]), rows, ts, today, stats)
         except Exception as e:
             stats["kiwi_legs"] = {"stopped": f"{type(e).__name__}: {e}"[:160]}
         print(f"[kiwi] Teilstrecken {stats.get('kiwi_legs')}")

@@ -51,15 +51,18 @@ Preise pro Person, einfache Strecke, ohne Aufgabegepäck. Zwischenstopps sind ge
 3. **Token eintragen:** Erweiterung → *Einstellungen* → Token einfügen → *Verbindung testen*.
 4. **Nutzen:** Im Radar erscheint „Mit Google aktualisieren“ (Überblick und Flexibel). Oder einfach Google Flights mit *Nur Hinflug*, *Nonstop*, *1 Erwachsener* öffnen – Kalender- und Suchpreise gehen automatisch an den Radar.
 
-## Prognose „Wann buchen?“ (überarbeitet 30.12.2026)
+## Prognose „Wann buchen?“ (neu am 30.12.2026 abends, nach einer Zweitprüfung durch eine andere KI)
 
-- **Rückblick-Test wie im echten Leben:** lernen nur mit Daten vor einem Stichtag, dann die 10 Tage danach vorhersagen (`predict.backtest_low`). Der alte Test (gerade/ungerade Abflugtage) war zu optimistisch.
-- **Ergebnis:** Die gelernte Vorlauf-Kurve sagte die Preise der nächsten 14 Tage schlechter voraus als „bleibt gleich“; ihr Rat „Abwarten“ führte im Test zu rund 3 % Mehrkosten. „Steigt in 14 Tagen“ ist mit keinem Modell besser als eine Pauschalquote (Skill ≈ 0,04).
-- **Neu:** logistische Regression für „wird binnen 30 Tagen um mehr als 3 % günstiger“ (Merkmale: Vorlauf, Ferien, Preis ggü. Googles typischem Preis, 3-/7-Tage-Trend, Abstand zum bisherigen Tief des Abflugtags und zu den Nachbartagen, Richtung), dazu eine Schätzung der erwarteten Ersparnis. Test (Stand 30.12.): 34 % treffsicherer als die Pauschalquote, gut kalibriert; wer bei „Abwarten“ wartete, bis der Rat kippte (spätestens 14 Tage vorher), zahlte im Schnitt 17 % weniger (billiger in 76 %, teurer in 19 % von 339 Fällen).
-- **Einschränkung (nachgeprüft am 30.12. abends):** Von den drei Stichtagen hatte nur einer genug Lerndaten – die Zahlen oben stammen allein vom 20.–29.11., der „Abwarten“-Rat von 45 Abflugtagen. Fast die ganze Treffsicherheit kommt aus Vorlauf und Ferien (31 von 33 Punkten). Der tägliche Rat, wann das Warten endet, war nicht besser als blind bis zum Fensterende zu warten (−16,3 % gegenüber −16,7 %); der Gewinn liegt in der Auswahl der Tage (alle Tage blind warten: +4,2 %). Auch „Wochentag“ und „Auslastung“ sind nur an diesem einen Zeitraum verworfen.
-- **Belastbarer:** 14-Tage-Fenster mit 6 Wochen-Stichtagen (2.11.–13.12.): Skill 0,232 (95 %: 0,155–0,302), in jeder Woche positiv, gut kalibriert; „Abwarten“ −9,5 % (−12,8 bis −5,6; 1.237 Fälle, 119 Abflugtage).
-- **Ampel:** ab 60 % „Abwarten“ (mehr als 21 Tage vorher; 15–21 Tage: „Beobachten“, nur wenige Tage), unter 30 % „Buchen“; Google-Einordnung (ungewöhnlich günstig/teuer), Nachbartage und „kurz vor Abflug“ bleiben. Keine „steigt“-Pfeile und kein „spätestens buchen bis“ mehr, solange der Test keine Treffsicherheit zeigt. Die Kurve bleibt als Orientierung sichtbar.
-- Die Zahlen werden bei jedem Lauf neu berechnet und stehen unter „So funktioniert's“.
+- **Warte-Bilanz statt Modell** (`predict.wait_record`): Preis 14 Tage vor Abflug gegenüber dem Preis früher, je Richtung und Vorlauf, nur Abflüge, deren Frist erreicht ist. „Abwarten“ nur, wenn der 95-%-Bereich ganz unter −3 % liegt **und** es in mindestens 80 % der Abflugwochen (mindestens 4) günstiger wurde. Rechnet sich bei jedem Lauf neu.
+- **Stand (31 Abflugtage, 14.12.–13.01., eine Saison):** Hamburg → Gran Canaria 29–100 Tage vorher: −23 bis −38 %, in jeder Abflugwoche günstiger → „Abwarten“. Zurück: kein verlässlicher Vorteil → kein „Abwarten“ mehr. An jeweils ausgelassenen Abflugwochen geprüft: hin −22 % je Fall (−28 bis −14), zurück +1 %. Gegen die frühere Regel (30-Tage-Modell) auf den gemeinsamen Fällen ab 16.11.: hin −18,9 statt −13,5 % – in jeder Abflugwoche besser, die Differenz ist aber noch nicht gesichert (−19,6 bis +8,6); zurück bringen beide nichts.
+- **Kein allgemeiner Preisverfall:** Im selben Zeitraum wurden Abflüge, die noch 98–220 Tage entfernt waren, binnen 28 Tagen 11–15 % teurer.
+- **Schon günstig:** Preis im unteren Viertel der üblichen Fristpreise → „Jetzt buchen“; zwischen Viertel und Mitte entscheidet eine eigene Bilanz. Unter 80 € gibt es bei Hamburg → Gran Canaria noch keine Erfahrung.
+- **„Binnen 14 Tagen günstiger“** (logistische Regression, vorher 30 Tage): Mit 30 Tagen war nur *ein* Stichtag prüfbar, die damals genannten −16 % stammten allein vom 20.–29.11. Mit 14 Tagen: 6 Wochen-Stichtage, Skill 0,232 (95 %: 0,13–0,32), in jeder Woche besser als die Pauschalquote, gut geeicht. Fast alles kommt aus Vorlauf und Ferien.
+- **Bereiche zweifach gruppiert** (Abflugwoche × Beobachtungswoche): Alle Abflugtage erleben dieselben Marktwellen (am 27.11. fielen 20 % aller Tage um mehr als 3 %), einfach gruppierte Bereiche sind viel zu eng.
+- **Geprüft und verworfen:** Googles typischer Preis (nur heutiger Stand = Wissen aus der Zukunft, bringt nichts), Marktbewegung, eigener Verlauf, Preisstufen, Wochentag, Auslastung; Stoppregeln (Zielpreis, Hazard, Quantil, erste Senkung) schlagen das Warten bis zur Frist nicht.
+- **Kandidat, noch nicht umgestellt:** spätere Frist. 3 Tage vorher war es bisher in beiden Richtungen 8–10 % günstiger als 14 Tage vorher, aber nur 11 bzw. 14 Abflugtage, alle um Weihnachten, und ausgebuchte Flüge fallen aus dem Vergleich. Umstellen erst ab 10 Abflugwochen und wenn der Bereich der Differenz die Null ausschließt.
+- **Prüfwerkzeug:** `tools/prognose_test/` (Export aus der Datenablage, `test2.py` der Zweitprüfung, `warteregel.py`). Eine Änderung am Rat wird nur übernommen, wenn sie dort besteht.
+- **Daten für später (seit 30.12.):** `obs/` hält jetzt auch fest, wenn geprüft wurde und es keinen Direktflug gab (`min` leer), dazu zweitgünstigster Preis und Abflugzeit. Kiwi liefert Hamburg ⇄ Gran Canaria zweimal täglich lückenlos über 330 Tage und fünf weitere Flughäfen täglich für die nächsten 31 Tage (für ein späteres Last-Minute-Modell). Vorher fehlten seit dem 13.12. rund 41 % der Tagespreise.
 
 ## Meine Reisen und Tipps
 
@@ -117,9 +120,9 @@ Der Reiter „Flugsuche“ (beliebige Strecken, „Überall“, alle Flüge mit 
 
 ### Prognose-Tagebuch (30.12.2026)
 
-- `radar/diary.py`: Der Radar notiert je Abflugtag Hamburg ⇄ Gran Canaria, was die Seite rät (neu, wenn sich der Rat ändert oder alle 7 Tage), und prüft nach 30 Tagen bzw. beim Abflug an den echten Preisen, ob es stimmte. Speicher: `meta/diary.json.gz` im Daten-Zweig.
-- Info-Seite: Tabelle „was der Rat später wirklich gebracht hat“ (Abwarten → wurde günstiger? · Buchen → wurde nicht günstiger?) und Trefferquote je Wahrscheinlichkeitsklasse. Erst ab 10 ausgewerteten Fällen je Zeile.
-- Getestet und verworfen: Wochentag des Abflugs als Merkmal (Rückblick-Test 0,329 → 0,328 bzw. 0,313, Abwarten-Ersparnis schlechter).
+- `radar/diary.py` notiert je Strecke und Abflugtag, was die Seite geraten hat, und prüft es später an echten Preisen: am Fristtag (14 Tage vor Abflug), bei späterem Rat beim Abflug. Abwarten stimmt bei mehr als 3 % günstiger, Buchen, wenn nicht; Beobachten, wenn der Preis bis dahin irgendwann so tief war.
+- Dazu nach 14 Tagen die Eichung: Wurde es so oft günstiger, wie die Seite sagte?
+- Am 30.12. abends neu gestartet, weil sich die Regel geändert hat (vorher nur wenige Stunden notiert). Mit Handrechnung geprüft.
 
 ### Auslastung und weitere Preisquellen (30.12.2026)
 
