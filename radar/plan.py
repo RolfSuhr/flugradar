@@ -136,7 +136,8 @@ def sam_groups(G, hubs):
 
 def sam_jobs(G, px, today, now, sdone=None, need=None, limit=C.SAM_LIST):
     """Auftragsliste für den Browser-Sammler → [[art, "von,…", "nach,…", tag, intervall_h]], streng nach Priorität:
-    1 Hamburg ⇄ Gran Canaria direkt · 2 Zwischenstopps + Multistopp · 3 Rest; innerhalb: am stärksten überfällig, nahe Tage zuerst."""
+    1 Hamburg ⇄ Gran Canaria direkt · 2 Zwischenstopps + Multistopp · 3 Rest; Zwischenstopps: erst Abflug in 30, dann 60, 120 Tagen
+    (Google lässt nur ~80 Seiten je Stunde zu, spätere Tage deckt solange Kiwi ab); innerhalb: am stärksten überfällig."""
     items = []
     for kind, o, d in G:
         for lead in range(1, HORIZON[kind] + 1):
@@ -146,10 +147,11 @@ def sam_jobs(G, px, today, now, sdone=None, need=None, limit=C.SAM_LIST):
             if od < 0.8:
                 continue
             lf = 1.5 if lead <= 30 else 1.2 if lead <= 90 else 1.0
-            items.append((C.SAM_PRIO.get(kind, 3), -min(od, 6.0) * lf, lead,
+            near = (0 if lead <= 30 else 1 if lead <= 60 else 2 if lead <= 120 else 3) if kind == "zw" else 0
+            items.append((C.SAM_PRIO.get(kind, 3), near, -min(od, 6.0) * lf, lead,
                           [kind, ",".join(o), ",".join(d), day, round(iv * 24)]))
-    items.sort(key=lambda x: x[:3])
-    return [x[3] for x in items[:limit]]
+    items.sort(key=lambda x: x[:4])
+    return [x[4] for x in items[:limit]]
 
 
 def freshness(G, px, today, now, sdone=None, kdone=None):

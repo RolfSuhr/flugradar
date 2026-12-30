@@ -97,7 +97,7 @@ def run(st, rows, ts, today, stats):
 
 
 LEG_IV = (2, 3, 7, 7, 7, 7)      # Abstand in Tagen je 31-Tage-Fenster (nah öfter)
-LEG_RUN, LEG_DAY = 250, 1200     # Obergrenze je Lauf (~7 Min.) und je Tag
+LEG_RUN, LEG_DAY = 500, 2400     # Obergrenze je Lauf (~12 Min.) und je Tag (nur beim ersten Füllen nötig, danach ~510/Tag)
 
 
 def legs(st, need, ts, today, stats):
