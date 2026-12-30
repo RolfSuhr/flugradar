@@ -151,4 +151,5 @@ def legs(st, need, ts, today, stats):
     except Stop as e:
         s["stopped"] = F["stop"] = str(e)
     F["at"] = now.strftime("%Y-%m-%dT%H:%MZ")
+    s["left"] = len(todo) - s["calls"]                           # Rest → radar.yml stößt den nächsten Lauf an
     stats["kiwi_legs"] = s

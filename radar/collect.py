@@ -140,6 +140,7 @@ def main():
     ap.add_argument("--no-ryanair", action="store_true")
     ap.add_argument("--inbox", default="", help="Ordner mit Lieferungen des Browser-Sammlers (in/*.json.gz)")
     ap.add_argument("--only-inbox", action="store_true", help="nur Lieferungen einlesen, nichts abfragen")
+    ap.add_argument("--only-kiwi", action="store_true", help="Lieferungen einlesen und nur Kiwi-Teilstrecken nachholen")
     a = ap.parse_args()
     store, t0, ts = Path(a.store), time.time(), now_iso()
     today = datetime.now(ZoneInfo(C.TZ)).date()
@@ -157,6 +158,11 @@ def main():
         print(f"[inbox] {stats['inbox']}")
         if a.only_inbox:
             stats["mode"] = "inbox"
+            return
+        if a.only_kiwi:
+            stats["mode"] = "kiwi"
+            kiwi.legs(st, sorted(plan.sam_groups(G, hubs)[1]), ts, today, stats)
+            print(f"[kiwi] Teilstrecken {stats.get('kiwi_legs')}")
             return
         q, due = plan.queue(G, st.px, today, now, a.budget)
         stats.update(planned=len(q), due=due, hubs=len(hubs))
