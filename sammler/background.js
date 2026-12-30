@@ -143,7 +143,8 @@ chrome.runtime.onMessage.addListener((m,s,reply)=>{
   if(m.type==='auto'){if(!m.ok&&waiter[tab])waiter[tab](false);if(!m.ok)log(`Kalender nicht geöffnet: ${m.why||'?'}`);return}
   if(m.type==='jobs'){runJobs(m.jobs||[],{tabId:tab,windowId:s.tab?.windowId,index:s.tab?.index});reply({ok:1});return}
   if(m.type==='flush'){flush().then(reply);return true}
-  if(m.type==='catchup'){runCatchup().catch(e=>log(`Nachholen: ${e?.message||e}`));reply({started:true});return}
+  if(m.type==='catchup'){if(running){log('Läuft schon – ein zweiter Klick startet nichts Neues');reply({started:false});return}
+    runCatchup().catch(e=>log(`Nachholen: ${e?.message||e}`));reply({started:true});return}
   if(m.type==='autorun'){runAuto('Knopf').then(r=>reply(r||{ok:true}),e=>reply({ok:false,err:String(e?.message||e)}));return true}
   if(m.type==='test'){dispatch({v:1,test:1,at:new Date().toISOString()}).then(()=>reply({ok:true}),e=>reply({ok:false,err:String(e.message||e)}));return true}
 });

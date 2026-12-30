@@ -111,6 +111,7 @@ async function runAuto(why){
     jobs.push({k,o:String(o).split(','),d:String(d).split(','),day,key});if(jobs.length>=c.pages)break}
   if(!jobs.length){await log('Automatik: alles aktuell');return {ok:true,n:0}}
   running=true;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000),t0=Date.now();
+  await chrome.storage.local.set({busy:{what:'Automatik',t0,pages:0}});
   try{
     const {res,stop}=await gPool(jobs,null,2,[800,2000]);
     const okI=res.map((r,i)=>r&&!r.err?i:-1).filter(i=>i>=0);
@@ -128,7 +129,7 @@ async function runAuto(why){
       +(serr?` · Senden ging nicht: ${serr}`:' an den Radar')+(err?` · ${err} Seiten ohne Daten`:'')
       +(stop?` · Pause bis ${hhmm(upd.pause)}: ${stop.message}`:''));
     return {ok:!serr&&!stop&&(ok.length>0||!err),n:ok.length,routes,err:serr||stop?.message||(err&&!ok.length?'Google hat keine Daten geliefert':'')};
-  }finally{clearInterval(ka);running=false}
+  }finally{clearInterval(ka);running=false;await chrome.storage.local.remove('busy')}
 }
 
 // Aufträge von der Radar-Seite (z. B. „Live bei Google prüfen“): direkt, mit Fortschritt; Nonstop-Funde gehen auch an den Radar
@@ -165,6 +166,7 @@ async function runCatchup(max=2500){
   const lim=new Date(Date.now()+61*864e5).toISOString().slice(0,10);
   running=true;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000),t0=Date.now();
   let pages=0,routes=0,part=0,stop=null,serr='';
+  await chrome.storage.local.set({busy:{what:'Nachholen',t0,pages:0}});
   try{
     for(;;){
       const {done={}}=await chrome.storage.local.get({done:{}}),now=Date.now(),jobs=[];
@@ -180,6 +182,7 @@ async function runCatchup(max=2500){
       pages+=ok.length;routes+=ok.reduce((s,x)=>s+pairsOf(x),0);
       try{await sendPg(ok.map(x=>({o:x.o,d:x.d,day:x.day,f:x.f,ins:x.ins})))}catch(e){serr=String(e?.message||e)}
       await log(`Nachholen Teil ${part}: ${ok.length} Seiten · zusammen ${pages}`);
+      await chrome.storage.local.set({busy:{what:'Nachholen',t0,pages}});
       if(r.stop){stop=r.stop;break}
       if(serr||!ok.length)break;
     }
@@ -189,5 +192,5 @@ async function runCatchup(max=2500){
     await log(`${serr||stop?'✗':'✓'} Nachholen ${stop||serr?'abgebrochen':'fertig'}: ${pages} Google-Seiten in ${mins} Min. · ${routes} Strecken-Tage an den Radar`
       +(serr?` · Senden ging nicht: ${serr}`:'')+(stop?` · Pause bis ${hhmm(upd.pause)}: ${stop.message}`:''));
     return {ok:!serr&&!stop,pages,routes,err:serr||stop?.message||''};
-  }finally{clearInterval(ka);running=false}
+  }finally{clearInterval(ka);running=false;await chrome.storage.local.remove('busy')}
 }
