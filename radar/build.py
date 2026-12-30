@@ -182,6 +182,7 @@ def main():
                   "ladder": {r: {al: sorted(int(k) for k, n in v.items() if n >= 2)
                                  for al, v in lad[r].items()} for r in direct}},
         "demand": eurostat.load(store),
+        "load": eurostat.load_routes(store),
         "curve": {"normal": [round(x, 4) for x in curve["f"]["normal"][:C.H_DIRECT + 1]],
                   "holiday": [round(x, 4) for x in curve["f"]["holiday"][:C.H_DIRECT + 1]],
                   "prior_normal": [round(x, 4) for x in curve["prior"]["normal"][:C.H_DIRECT + 1]],

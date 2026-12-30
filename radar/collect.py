@@ -204,6 +204,7 @@ def main():
         write_obs(store, ts, rows)
         holidays.load(store, today)
         eurostat.load(store)
+        eurostat.load_routes(store)
         stats["secs"] = round(time.time() - t0)
         stats["rows"] = len(rows)
         append_run(store, stats)
