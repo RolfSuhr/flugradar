@@ -90,4 +90,5 @@ Der Reiter „Flugsuche“ (beliebige Strecken, „Überall“, alle Flüge mit 
 - Der Sammler fragt Zwischenstopps und Multistopp gebündelt ab: {Hamburg, Lübeck, Gran Canaria, Mallorca} → 7 Stopp-Flughäfen und zurück (Art `zw`). Das sind **24 statt 56 Suchen je Abflugtag**, alle 363 benötigten Strecken bleiben abgedeckt. Kein Flughafen steht auf beiden Seiten einer Suche – sonst lässt Google die Flüge dorthin weg (getestet: 7 Städte → {…, Mallorca} lieferte 49 statt 114 Flüge).
 - Google antwortet beim Bremsen manchmal mit einer kurzen Seite ohne Flüge (`[[…],[[8,…]]]`). Die zählt nie als „kein Flug“: 6–10 s warten, bis zu 3× neu versuchen; bleiben 3 Seiten gebremst, pausiert der Lauf 2 Stunden.
 - „Kein Flug“ speichert die Inbox nur für Strecken, die der Radar braucht.
+- **Alles nachholen** (Knopf im Fenster der Erweiterung, ab 1.1.3): holt in Teilen à 300 Seiten alle fälligen Direktflüge und die Zwischenstopps der nächsten 2 Monate (beim Start rund 1.650 Seiten ≈ 400 MB, etwa 30 Minuten). Bremst Google, hört er auf und pausiert; der Rest kommt mit den täglichen Läufen.
 

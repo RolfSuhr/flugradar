@@ -155,3 +155,39 @@ async function runDirect(jobs,src){
   }catch(e){progress(radarTab,{done:true,ok:false,err:String(e?.message||e)})}
   finally{clearInterval(ka);running=false}
 }
+
+// Alles nachholen: Direktflüge + Zwischenstopps der nächsten 2 Monate in einem Rutsch (Teile à 300 Seiten, gleiches Tempo)
+async function runCatchup(max=2500){
+  if(running)return {ok:false,err:'Es läuft gerade schon eine Aktualisierung'};
+  let L;
+  try{const r=await fetch(SITE+'data/sammler_jobs.json',{cache:'no-store'});if(!r.ok)throw new Error(r.status);L=await r.json()}
+  catch(e){await log('Nachholen: Auftragsliste vom Radar nicht erreichbar');return {ok:false,err:'Auftragsliste nicht erreichbar'}}
+  const lim=new Date(Date.now()+61*864e5).toISOString().slice(0,10);
+  running=true;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000),t0=Date.now();
+  let pages=0,routes=0,part=0,stop=null,serr='';
+  try{
+    for(;;){
+      const {done={}}=await chrome.storage.local.get({done:{}}),now=Date.now(),jobs=[];
+      for(const [k,o,d,day,iv] of L.jobs||[]){
+        if(k==='zw'&&day>lim)continue;                                   // Zwischenstopps: nur die nächsten 2 Monate
+        const key=`${o}|${d}|${day}`;if(done[key]&&now-done[key]<(iv||24)*36e5*0.8)continue;
+        jobs.push({k,o:String(o).split(','),d:String(d).split(','),day,key});if(jobs.length>=Math.min(300,max-pages))break}
+      if(!jobs.length||pages>=max)break;
+      part++;const r=await gPool(jobs,null,2,[800,2000]);
+      const okI=r.res.map((x,i)=>x&&!x.err?i:-1).filter(i=>i>=0),ok=okI.map(i=>r.res[i]);
+      for(const i of okI)done[jobs[i].key]=now;
+      await chrome.storage.local.set({done});
+      pages+=ok.length;routes+=ok.reduce((s,x)=>s+pairsOf(x),0);
+      try{await sendPg(ok.map(x=>({o:x.o,d:x.d,day:x.day,f:x.f,ins:x.ins})))}catch(e){serr=String(e?.message||e)}
+      await log(`Nachholen Teil ${part}: ${ok.length} Seiten · zusammen ${pages}`);
+      if(r.stop){stop=r.stop;break}
+      if(serr||!ok.length)break;
+    }
+    const mins=Math.round((Date.now()-t0)/60000),upd={alast:{t:Date.now(),why:'Nachholen',pages,routes,secs:Math.round((Date.now()-t0)/1000),sent:!serr,serr,stop:stop?.message||''}};
+    if(stop){upd.pause=Date.now()+stop.pauseH*36e5;upd.pauseWhy=stop.message}
+    await chrome.storage.local.set(upd);
+    await log(`${serr||stop?'✗':'✓'} Nachholen ${stop||serr?'abgebrochen':'fertig'}: ${pages} Google-Seiten in ${mins} Min. · ${routes} Strecken-Tage an den Radar`
+      +(serr?` · Senden ging nicht: ${serr}`:'')+(stop?` · Pause bis ${hhmm(upd.pause)}: ${stop.message}`:''));
+    return {ok:!serr&&!stop,pages,routes,err:serr||stop?.message||''};
+  }finally{clearInterval(ka);running=false}
+}

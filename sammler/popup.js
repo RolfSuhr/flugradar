@@ -12,4 +12,6 @@ document.getElementById('run').onclick=async e=>{e.target.disabled=true;e.target
   await chrome.runtime.sendMessage({type:'flush'}).catch(()=>{});
   const r=await chrome.runtime.sendMessage({type:'autorun'}).catch(x=>({ok:false,err:String(x)}));
   e.target.disabled=false;e.target.textContent='Jetzt aktualisieren';if(!r?.ok&&r?.err)alert(r.err);show()};
+document.getElementById('catch').onclick=async e=>{e.target.disabled=true;e.target.textContent='Läuft …';
+  await chrome.runtime.sendMessage({type:'catchup'}).catch(()=>{});show()};
 show();setInterval(show,3000);
