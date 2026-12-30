@@ -92,3 +92,9 @@ Der Reiter „Flugsuche“ (beliebige Strecken, „Überall“, alle Flüge mit 
 - „Kein Flug“ speichert die Inbox nur für Strecken, die der Radar braucht.
 - **Ab 1.2.1: Häppchen.** Die Automatik holt 250 Seiten mit voller Geschwindigkeit (3 gleichzeitig, gut 1 Minute), dann 30 Minuten Pause, dann das nächste Häppchen – per Wecker, bis nichts mehr fällig ist. So bleibt sie unter Googles Grenze (Google bremst nach gut 300 schnellen Seiten) und dein Anschluss bekommt keine Roboter-Abfragen. Bremst Google doch: Pause 30 → 60 → 120 Min. Umgangen wird die Bremse nicht (keine wechselnden IPs, keine gelöschten Cookies). Knopf „Jetzt alles holen“ im Fenster der Erweiterung.
 
+### SerpApi: Kontingent bis zum letzten Abruf nutzen (30.12.2026)
+
+- Abrufe je Lauf = Rest ÷ voraussichtliche Läufe bis zur Erneuerung; die Läufe pro Tag misst der Radar selbst (Läufe innerhalb einer Stunde zählen einmal). Am letzten Tag vor der Erneuerung geht alles raus, was übrig ist. Keine Reserve mehr.
+- Reihenfolge streng wie beim Sammler: 1 Hamburg ⇄ Gran Canaria, 2 Zwischenstopps + Multistopp (immer dabei, nicht nur im großen Tarif), 3 Last Minute. Tage, die der Sammler gerade frisch geholt hat, zählen als geprüft.
+- SerpApi läuft auch weiter, wenn Google direkt wieder liefern sollte.
+
