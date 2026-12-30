@@ -56,7 +56,13 @@ jobs:
       - name: Radar-Kurzlauf anstoßen (falls nicht schon einer wartet)
         if: steps.check.outputs.kind == 'data'
         run: |
-          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow radar.yml --limit 20 --json status \
-              --jq '[.[]|select(.status=="queued" or .status=="pending" or .status=="waiting" or .status=="requested")]|length')
+          # Nur ein Lauf, dessen Radar-Teil noch nicht angefangen hat, übernimmt die Lieferung. „queued“ heißt auch: Radar fertig,
+          # nur das Veröffentlichen steht noch an (30.12.2026, 19:47 UTC: eine Lieferung blieb deshalb bis zum nächsten Lauf liegen)
+          n=0
+          for i in $(gh run list -R "$GITHUB_REPOSITORY" --workflow radar.yml --limit 20 --json status,databaseId \
+              --jq '.[]|select(.status=="queued" or .status=="pending" or .status=="waiting" or .status=="requested")|.databaseId'); do
+            s=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$i/jobs" --jq '[.jobs[]|select(.name=="radar")|.status][0] // "queued"') || s=completed
+            case "$s" in completed|in_progress) ;; *) n=1 ;; esac
+          done
           if [ "$n" = "0" ]; then gh workflow run radar.yml -R "$GITHUB_REPOSITORY" -f mode=inbox && echo "Kurzlauf gestartet"
           else echo "Ein Lauf wartet schon – er übernimmt die Lieferung"; fi

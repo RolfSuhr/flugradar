@@ -1,6 +1,6 @@
 """Daten für die Prognose-Tests aus der Datenablage holen. Start im Projektordner:
   git worktree add store origin/data          # oder: git clone --branch data … store
-  python tools/prognose_test/export.py store /tmp/ptest && cd /tmp/ptest && python test2.py && python warteregel.py
+  python tools/prognose_test/export.py store /tmp/ptest && cd /tmp/ptest && python test2.py && python warteregel.py && python dauertest.py
 Schreibt preise.csv, typische_preise.csv, ferientage.csv, alle_lpa_strecken.csv, geprueft_ohne_flug.csv, prognose.py (= radar/predict.py) und die Tests."""
 import collections, csv, glob, gzip, shutil, sys
 from datetime import date
@@ -42,5 +42,5 @@ K = ["strecke", "abflug", "beobachtet", "quelle"]
 w("alle_lpa_strecken.csv", [*K, "preis_eur"], ((*k, v) for k, v in sorted(ser.items()) if v is not None))
 w("geprueft_ohne_flug.csv", K, (k for k, v in sorted(ser.items()) if v is None))
 shutil.copy(HIER.parent.parent / "radar" / "predict.py", out / "prognose.py")
-for f in ("test2.py", "warteregel.py"):
+for f in ("test2.py", "warteregel.py", "dauertest.py"):
     shutil.copy(HIER / f, out / f)

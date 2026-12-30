@@ -23,7 +23,7 @@ on:
 
   push:
     branches: [main]
-    paths: ["radar/**", "site/**", "sammler/**", ".github/workflows/**", "requirements.txt"]
+    paths: ["radar/**", "site/**", "sammler/**", ".github/workflows/**", "requirements*.txt"]
 
 permissions:
   contents: write
@@ -52,6 +52,7 @@ jobs:
           elif [ $rc -eq 2 ]; then mkdir -p store
           else echo "Branch-Abfrage fehlgeschlagen"; exit 1; fi
           echo "OBS_BEFORE=$(find store/obs -name '*.csv.gz' 2>/dev/null | wc -l)" >> "$GITHUB_ENV"
+          echo "HIST_BEFORE=$(python3 -m radar.store store)" >> "$GITHUB_ENV"
 
       - name: Browser-Lieferungen holen (Branch inbox)
         run: |
@@ -66,7 +67,10 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - run: pip install -q -r requirements.txt
+      - name: Pakete installieren (feste, geprüfte Versionen – nur wenn die nicht mehr gehen, die neuesten passenden)
+        run: |
+          t() { python -c "import radar.collect, radar.build, radar.stays"; }
+          pip install -q -r requirements.txt && t || { echo "::warning::Feste Versionen gehen nicht mehr – nehme die neuesten passenden"; pip install -q -U -r requirements-offen.txt && t; }
 
       - name: Preise sammeln
         env:
@@ -112,6 +116,10 @@ jobs:
           [ -d store/state ] || { echo "kein Zustand – nichts zu sichern"; exit 0; }
           n=$(find store/obs -name '*.csv.gz' | wc -l)
           [ "$n" -ge "$OBS_BEFORE" ] || { echo "Weniger Beobachtungen als vorher ($n < $OBS_BEFORE) – Abbruch"; exit 1; }
+          h=$(python3 -m radar.store store)                 # gelernte Preise dürfen nie weniger werden
+          [ "$h" -ge "${HIST_BEFORE:-0}" ] || { echo "Weniger gelernte Preise als vorher ($h < $HIST_BEFORE) – alter Stand bleibt"; exit 1; }
+          echo "Gelernte Preise: $HIST_BEFORE → $h"
+          rm -f store/state/*.neu store/archive/*.neu
           cd store && git init -q -b data && git add -A
           git -c user.name="flugradar-bot" -c user.email="flugradar-bot@users.noreply.github.com" commit -qm "Daten $(date -u +%FT%H:%MZ)"
           git push -q -f "$REMOTE" data

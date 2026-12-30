@@ -18,9 +18,17 @@ def _rj(p, default):
 
 
 def _wj(p, obj):
+    """Erst vollständig daneben schreiben, dann ersetzen – ein abgebrochener Lauf hinterlässt nie eine halbe Datei."""
     p.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(p, "wt", encoding="utf-8", compresslevel=6) as f:
+    t = p.with_name(p.name + ".neu")
+    with gzip.open(t, "wt", encoding="utf-8", compresslevel=6) as f:
         json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+    t.replace(p)
+
+
+def hist_n(h):
+    """Anzahl gelernter Preise (Strecke × Abflugtag × Beobachtungstag) – darf nie kleiner werden."""
+    return sum(len(o) for m in h.values() for o in m.values())
 
 
 class State:
@@ -29,17 +37,48 @@ class State:
     def __init__(self, store: Path):
         self.dir = Path(store) / "state"
         self.px = _rj(self.dir / "prices.json.gz", {}).get("px", {})
-        self.hist = _rj(self.dir / "hist.json.gz", {})
+        self.hist = self._hist()
         self.ladder = _rj(self.dir / "ladder.json.gz", {})    # Preisstufen je Strecke/Airline: {preis: anzahl}
         self.typ = _rj(self.dir / "typ.json.gz", {})     # Googles üblicher Preis je Strecke+Tag (bleibt fürs Lernen)
         self.flags = _rj(self.dir / "flags.json.gz", {})  # einmalige Reparaturen
 
+    def _hist(self):
+        """Preisverläufe laden – die Grundlage allen Lernens. Fehlt oder schrumpft die Datei, aus dem letzten Wochenstand ergänzen."""
+        try:
+            h = _rj(self.dir / "hist.json.gz", {})
+        except (OSError, EOFError, ValueError):
+            h = {}
+        for p in sorted((self.dir.parent / "archive").glob("hist-*.json.gz"), reverse=True):
+            try:
+                a = _rj(p, {})
+            except (OSError, EOFError, ValueError):           # Sicherung selbst unlesbar → die Woche davor
+                continue
+            if hist_n(h) < hist_n(a):
+                print(f"[hist] WARNUNG: {hist_n(h)} Preise statt mindestens {hist_n(a)} – ergänze aus {p.name}")
+                for r, m in a.items():
+                    for d, o in m.items():
+                        h.setdefault(r, {})[d] = {**o, **h.get(r, {}).get(d, {})}
+            break
+        return h
+
+    def _archiv(self, today):
+        """Je Kalenderwoche ein Sicherungsstand der Preisverläufe, die letzten 8 bleiben."""
+        y, w, _ = datetime.fromisoformat(today).isocalendar()
+        A = self.dir.parent / "archive"
+        p = A / f"hist-{y}-{w:02d}.json.gz"
+        if not p.exists():
+            _wj(p, self.hist)
+            for x in sorted(A.glob("hist-*.json.gz"))[:-8]:
+                x.unlink()
+
     def save(self, today: str):
+        self._archiv(today)
         # Vergangene Tage aufräumen (Historie bleibt fürs Lernen)
         self.px = {k: v for k, v in self.px.items() if k.rsplit("|", 1)[1] >= today}
         _wj(self.dir / "prices.json.gz", {"v": 1, "px": self.px})
         _wj(self.dir / "hist.json.gz", self.hist)
         _wj(self.dir / "ladder.json.gz", self.ladder)
+        _wj(self.dir / "typ.json.gz", self.typ)
         _wj(self.dir / "flags.json.gz", self.flags)
 
     def add_ladder(self, route, flights):
@@ -48,7 +87,6 @@ class State:
             lad = self.ladder.setdefault(route, {}).setdefault(f["al"], {})
             k = str(int(round(f["p"])))
             lad[k] = lad.get(k, 0) + 1
-        _wj(self.dir / "typ.json.gz", self.typ)
 
     def put_google(self, ts, o, d, day, flights):
         e = self.px.setdefault(f"{o}-{d}|{day}", {})
@@ -123,3 +161,11 @@ def read_runs(store: Path, n=60):
     if not p.exists():
         return []
     return [json.loads(x) for x in p.read_text().splitlines()[-n:] if x.strip()]
+
+
+if __name__ == "__main__":                      # python3 -m radar.store <ablage> → Anzahl gelernter Preise (Prüfung in radar.yml)
+    import sys
+    try:
+        print(hist_n(_rj(Path(sys.argv[1]) / "state" / "hist.json.gz", {})))
+    except (OSError, EOFError, ValueError):
+        print(0)

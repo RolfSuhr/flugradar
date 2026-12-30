@@ -80,8 +80,9 @@ def main():
     sub = routes.load(store)
     hubs = routes.hubs(sub)
     st = State(store)
-    hol = [h for h in holidays.load(store, today) if h["to"] >= today.isoformat()]
-    hdays = predict.holiday_days(hol)
+    hall = holidays.load(store, today)
+    hol = [h for h in hall if h["to"] >= today.isoformat()]
+    hdays = predict.holiday_days(hall)                   # auch vergangene Ferien – sonst lernt das Modell Weihnachten als normale Woche
     direct = [f"{C.HOME}-{C.DEST}", f"{C.DEST}-{C.HOME}"]
     dhist = {r: st.hist.get(r, {}) for r in direct}
     curve = predict.fit(dhist, hdays)
@@ -89,10 +90,19 @@ def main():
     # vergangene Tage), und er bringt nichts (Skill 0,232 mit und ohne)
     typ = {}
     tab = predict.train(dhist, typ, hdays)
-    bt = predict.backtest(dhist, typ, hdays)
     lowm = predict.train_low(dhist, typ, hdays)          # „binnen 14 Tagen noch günstiger?“ (Regression)
     btl = predict.backtest_low(dhist, typ, hdays)         # Rückblick wie im echten Leben (nur damals bekanntes Wissen)
-    wrec = predict.wait_record(dhist, today)             # Warte-Bilanz: Preis 14 Tage vor Abflug gegenüber früher
+    bt = predict.backtest(dhist, typ, hdays) if predict.up_ok(btl) else None
+    wroh = predict._wait_rows(dhist, today)
+    wrec = predict.wait_record(dhist, today, roh=wroh)    # Warte-Bilanz: Preis 14 Tage vor Abflug gegenüber früher
+    wwo, wmin = {}, min((d for e, _ in wroh.values() for d in e), default=None)
+
+    def bilanz(r, d0):                                    # je Abflugwoche eigene Bilanz, sobald es dieselbe Jahreszeit schon einmal gab
+        k = d0 - timedelta(days=d0.weekday() - 3) if wmin and (d0 - date.fromisoformat(wmin)).days > 300 else None
+        if k not in wwo:
+            wwo[k] = predict.wait_record(dhist, today, k, wroh) if k else wrec
+        return predict.wait_fuer(wwo[k][r], d0) if r in wwo[k] else None
+    later = predict.wait_later(dhist, today)
     sh = [h for h in holidays.load(store, today) if h.get("reg") == "DE-SH" and h.get("type") == "school"]   # Ferienstrom (Familie: SH)
     lms = predict.lastminute_stats(dhist, today, f"{C.HOME}-{C.DEST}", sh)
 
@@ -145,7 +155,7 @@ def main():
                 elif lf:
                     fc = {"deps": 0, "lower": lf["p"], "save": predict.exp_saving(lf, btl), "cf": cf}
                 adv = predict.advise(day, today, p, ser, curve, nb, hdays, gi, fc, lf, btl, lms.get(r),
-                                     predict.flow(r == f"{C.HOME}-{C.DEST}", day, sh), wrec.get(r))
+                                     predict.flow(r == f"{C.HOME}-{C.DEST}", day, sh), bilanz(r, d0))
                 adv["next"] = _next_step(lad[r], fl)
                 adv["yoy"] = _yoy(dhist[r], d0, today)
             e = st.px.get(f"{r}|{day}") or {}
@@ -153,6 +163,7 @@ def main():
             D[r][day] = [p, age, fl[:6], adv, gi, src, kw + [max((e[k][0] for k in ("k", "kz") if e.get(k)), default=None)]
                          if any(kw) else None]
 
+    lern = _lernstand(store, today, dhist, wrec, btl, sum(len(e) for e, _ in wroh.values()))
     dia = diary.load(store)                       # Prognose-Tagebuch: heutigen Rat notieren, fällige Räte prüfen
     diary.note(dia, today, D)
     diary.check(dia, dhist, today)
@@ -193,7 +204,7 @@ def main():
         "ground": [list(x) for x in ground.LINKS],
         "lm": {"aps": C.LM, "kiel": C.KIEL, "h": C.H_LM},
         "model": {"backtest": bt, "cases": (tab.get(()) or [0])[0], "h": predict.H,
-                  "wait": wrec, "low": {**(btl or {}), "n_train": (lowm or {}).get("n"), "deps": (lowm or {}).get("deps"),
+                  "wait": wrec, "later": later, "learn": lern, "reicht": predict.REICHT, "low": {**(btl or {}), "n_train": (lowm or {}).get("n"), "deps": (lowm or {}).get("deps"),
                           "base_train": (lowm or {}).get("base"), "p_wait": predict.P_WAIT, "p_buy": predict.P_BUY, "up_ok": predict.up_ok(btl)},
                   "diary": diary.summary(dia),
                   "lm": lms, "flow": predict.flow_tips(D, f"{C.HOME}-{C.DEST}", f"{C.DEST}-{C.HOME}", sh, today),
@@ -300,6 +311,26 @@ def _source(store, runs):
             break
         since = ts
     return {"outage_since": since, "last_ok": next((ts for ts, bad in reversed(seq) if not bad), None)}
+
+
+def _lernstand(store, today, hist, wrec, btl, deps):
+    """Lerntagebuch: ein Eintrag je Tag (Preise, ausgewertete Abflugtage, was belegt ist) → Stand heute und vor 7 Tagen für die Seite."""
+    p = Path(store) / "meta" / "learn.json"
+    try:
+        J = json.loads(p.read_text())
+    except (OSError, ValueError):
+        J = {}
+    k = today.strftime("%Y%m%d")
+    J[today.isoformat()] = {"obs": sum(len(o) for m in hist.values() for o in m.values()),
+                            "neu": sum(k in o for m in hist.values() for o in m.values()),
+                            "deps": deps,
+                            "wk": max((r["wk"] for r in wrec.values()), default=0), "bss": (btl or {}).get("bss"),
+                            "ok": {r: [f"{b['lo']}–{b['hi']}" for b in w["bins"] if b["ok"]] for r, w in wrec.items()}}
+    J = dict(sorted(J.items())[-800:])
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(J, ensure_ascii=False, separators=(",", ":")))
+    alt = [d for d in J if d <= (today - timedelta(days=7)).isoformat()]
+    return {"now": J[today.isoformat()], "week": J[alt[-1]] if alt else None, "since": min(J)}
 
 
 def _sdiag(store, now):

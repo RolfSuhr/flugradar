@@ -1,0 +1,4 @@
+# Was der Radar wirklich braucht – Ersatz, falls die festen Versionen in requirements.txt nicht mehr installierbar sind
+flights>=0.11.1,<0.12
+numpy>=1.26,<3
+google-hotels>=0.1.0,<0.2

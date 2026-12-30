@@ -17,13 +17,13 @@ proz = lambda ci: f"[{100 * ci[0]:+.0f}, {100 * ci[1]:+.0f}]"
 
 
 def faelle(route, frist, lo=29, hi=100):
-    """(Abflug, Beobachtungstag, Vorlauf, Preis, Preis am Fristtag)"""
+    """(Abflug, Beobachtungstag, Vorlauf, Preis, Preis am Fristtag) – Fristpreis höchstens 3 Tage nach dem Fristtag, wie in prognose.py"""
     for dep, obs in hist[route].items():
         dd = D(dep)
         if dd - timedelta(days=frist) > ENDE:
             continue
         pm = {P._dt(k): v for k, v in obs.items()}
-        z = [d for d in pm if dd - timedelta(days=frist) <= d < dd]
+        z = [d for d in pm if dd - timedelta(days=frist) <= d < dd - timedelta(days=max(0, frist - 4))]
         for d0, p in pm.items():
             if z and lo <= (dd - d0).days <= hi:
                 yield dep, d0, (dd - d0).days, p, pm[min(z)]
@@ -37,7 +37,7 @@ for r in ("HAM-LPA", "LPA-HAM"):
     wochen, regel, wartet = sorted({wo(D(x[0])) for x in F}), [], 0
     for w in wochen:
         rest = {r: {dep: o for dep, o in hist[r].items() if wo(D(dep)) != w}}
-        bins = [b for b in P.wait_record(rest, ENDE).get(r, {}).get("bins", []) if b["ok"]]
+        bins = [b for b in P.wait_record(rest, ENDE).get(r, {}).get("bins", []) if b["ok0"]]      # ok0: ohne die Reichweiten-Grenze
         for dep, d0, L, p, e in (x for x in F if wo(D(x[0])) == w):
             ja = any(b["lo"] <= L <= b["hi"] for b in bins)
             wartet += ja

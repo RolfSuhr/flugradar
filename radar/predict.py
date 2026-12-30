@@ -111,10 +111,11 @@ def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=N
     rng = f" ({lo:.0f}–{hi:.0f} €)" if lo and hi else ""
     p = lf["p"] if lf and low_ok(btl) else None              # nur, wenn das Modell im Rückblick besser als die Pauschalquote war
     wb = next((b for b in (wr or {}).get("bins", []) if b["lo"] <= L0 <= b["hi"]), None)
-    proven = [b for b in (wr or {}).get("bins", []) if b["ok"]]
+    proven = [b for b in (wr or {}).get("bins", []) if b["ok0"]]
     q25 = (wr or {}).get("q", [None])[0]
     frist = _dm((dd - timedelta(days=FRIST)).isoformat())
-    gepr = f"Geprüft nur an Abflügen vom {_dm(wr['from'])} bis {_dm(wr['to'])[:-1]}." if wr else ""
+    gepr = ("" if not wr else f"Geprüft an {wr['deps']} Abflugtagen derselben Jahreszeit, auch aus früheren Jahren." if wr["saison"]
+            else f"Geprüft nur an Abflügen vom {_dm(wr['from'])} bis {_dm(wr['to'])[:-1]}.")
     if L0 <= 3:
         s, t = "buy", "Abflug in wenigen Tagen – jetzt buchen, wenn es passt."
     elif L0 <= 14 and lm and lm["n"] >= 8:
@@ -133,7 +134,7 @@ def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=N
     elif q25 and price <= q25:
         s, t = "buy", (f"Schon sehr günstig: Selbst 14 Tage vor Abflug kostete dieser Flug bisher nur an jedem vierten Abflugtag "
                        f"{q25:.0f} € oder weniger. Zuschlagen.")
-    elif wb and wb["ok"] and price <= wr["q"][1]:             # schon unter dem üblichen Preis am Fristtag: eigene Bilanz
+    elif wb and wb["ok0"] and price <= wr["q"][1]:            # schon unter dem üblichen Preis am Fristtag: eigene Bilanz
         wl = wr.get("low")
         if wl and wl["ok"]:
             s, t = "wait", (f"Spätestens am {frist} buchen (14 Tage vor Abflug). Der Preis ist schon günstig, fiel bei so günstigen Flügen bis dahin "
@@ -144,6 +145,9 @@ def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=N
     elif wb and wb["ok"]:
         s, t = "wait", (f"Spätestens am {frist} buchen (14 Tage vor Abflug). Bisher war dieser Flug dann im Schnitt {_pz(-wb['mean'])} günstiger als "
                         f"{wb['lo']}–{wb['hi']} Tage vorher, in {_pct(wb['cheaper'])} der Fälle. Üblich waren dann rund {wr['q'][1]:.0f} €. {gepr}")
+    elif wb and wb["ok0"]:                                     # belegt, aber dieser Abflug liegt weit hinter den geprüften
+        s, t = "watch", (f"Kein Grund zur Eile: Bisher wurde dieser Flug bis 14 Tage vor Abflug im Schnitt {_pz(-wb['mean'])} günstiger. Geprüft ist das "
+                         f"aber erst an Abflügen bis {_dm(wr['to'])[:-1]}. Ob es für diesen Termin auch gilt, zeigt sich in den nächsten Wochen.")
     elif p is not None and p >= P_WAIT:
         s = "watch"
         t = (f"Kann noch fallen: In {_pct(p)} ähnlicher Fälle wurde es binnen {W} Tagen günstiger. "
@@ -231,30 +235,49 @@ def _near(pm, d, back=False, tol=2):
     return None
 
 
+def _reihe(obs):
+    """Beobachtungen eines Abflugtags, sortiert: (Daten, Tageszahlen, Preise, {Tageszahl: Preis}) – Tageszahlen rechnen schneller als Daten."""
+    ks = sorted(k for k, v in obs.items() if v)
+    ds = [_dt(k) for k in ks]
+    o, vs = [d.toordinal() for d in ds], [obs[k] for k in ks]
+    return ks, ds, o, vs, dict(zip(o, vs))
+
+
+def _nah(po, x, r, tol=2):
+    """Preis an Tag x oder dem nächsten bekannten Tag (r = 1 vorwärts, −1 rückwärts, ±tol) → (Preis, Tag) – wie _near."""
+    for k in range(tol + 1):
+        v = po.get(x + r * k)
+        if v:
+            return v, x + r * k
+    return None, None
+
+
 def _samples(hist, typ, hdays, keep=None):
-    """Je (Abflugtag, Beobachtungstag): Merkmale + was in den 14 (y) bzw. 30 Tagen (low) danach passierte."""
+    """Je (Abflugtag, Beobachtungstag): Merkmale + was in den 14 (y) bzw. 30 Tagen (low) danach passierte.
+    known: Tag, ab dem der Ausgang bekannt war (für Rückblick-Tests)."""
     for route, ser in hist.items():
         for dep, obs in ser.items():
             if keep and not keep(dep):
                 continue
-            dd = date.fromisoformat(dep)
-            pm = {_dt(k): v for k, v in obs.items() if v}
-            if len(pm) < 10:
+            ks, ds, o, vs, po = _reihe(obs)
+            n = len(ks)
+            if n < 10:
                 continue
-            last = max(pm)
-            T = typ.get((route, dep))
-            hol = dep in hdays
-            for d0, p in pm.items():
-                L = (dd - d0).days
-                if L < 2 or d0 + timedelta(days=H) > last or d0 + timedelta(days=H) >= dd:
+            dO, last, T, hol = date.fromisoformat(dep).toordinal(), o[-1], typ.get((route, dep)), dep in hdays
+            for i, x in enumerate(o):
+                L, p = dO - x, vs[i]
+                if L < 2 or x + H > last or x + H >= dO:
                     continue
-                p1 = _near(pm, d0 + timedelta(days=H))
-                prev = _near(pm, d0 - timedelta(days=7), back=True)
+                p1, d1 = _nah(po, x + H, 1)
                 if not p1:
                     continue
-                fut = [v for d, v in pm.items() if d0 < d <= min(d0 + timedelta(days=30), dd - timedelta(days=1))]
+                prev, _ = _nah(po, x - 7, -1)
+                bis, lo, k = min(x + 30, dO - 1), None, i + 1
+                while k < n and o[k] <= bis:
+                    lo = vs[k] if lo is None or vs[k] < lo else lo
+                    k += 1
                 yield {"key": (_lbk(L), _rbk(p / T) if T else 1, _mbk(math.log(p / prev)) if prev else 1, hol),
-                       "y": math.log(p1 / p), "low": (min(fut) / p - 1) if fut else 0.0, "dep": dep}
+                       "y": math.log(p1 / p), "low": (lo / p - 1) if lo is not None else 0.0, "dep": dep, "known": max(d1, o[9])}
 
 
 def _keys(k):
@@ -434,103 +457,210 @@ def _boot2(f, ga, gb, n=300):
 WBINS = [(21, 28), (29, 42), (43, 56), (57, 70), (71, 100), (101, 150), (151, 220), (221, 330)]
 
 
-def wait_record(hist, today):
-    """Je Strecke und Vorlauf: Preis am Fristtag (erster beobachteter Preis ab 14 Tagen vor Abflug) ÷ Preis damals − 1, nur Abflüge,
-    deren Frist erreicht ist – ohne Modell. ok = belegt: 95-%-Bereich ganz unter −3 % UND in mindestens 80 % der Abflugwochen
-    (mindestens 4) im Schnitt mehr als 3 % günstiger. q: Preis am Fristtag, Viertel/Mitte/drei Viertel der Abflugtage;
-    low: dieselbe Bilanz nur für Fälle, deren Preis damals schon zwischen Viertel und Mitte lag.
-    Test an jeweils ausgelassenen Abflugwochen (30.12.2026, tools/prognose_test/warteregel.py): HAM→LPA −22 % je Fall
-    (95 %: −28 bis −14), LPA→HAM kein Gewinn (+1 %)."""
-    import numpy as np
+REZENT, SAISON = 16, 28     # Bilanz: letzte 16 Abflugwochen bzw. Abflüge derselben Jahreszeit (±28 Tage) aus früheren Jahren
+REICHT = 45                 # ohne frühere Jahre gilt die Erfahrung höchstens so viele Tage über den letzten geprüften Abflug hinaus
+T975 = {3: 3.18, 4: 2.78, 5: 2.57, 6: 2.45, 7: 2.36, 8: 2.31, 9: 2.26, 10: 2.23, 11: 2.2, 12: 2.18, 13: 2.16, 14: 2.14, 15: 2.13}   # t-Verteilung, 97,5 %
+SPAETER, SP_WOCHEN = (10, 7, 3), 10     # Kandidaten für eine spätere Frist; gelten erst ab 10 Abflugwochen als belegt
 
-    def stat(q):
+
+def _wait_rows(hist, today, frist=FRIST):
+    """{strecke: ({abflug: Preis am Fristtag}, [(Abflug, Vorlauf, Preis damals, Beobachtungswoche)])} – Fristtag = erster beobachteter
+    Preis ab `frist` Tagen vor Abflug, höchstens 3 Tage später (sonst Lücke: Abflugtag zählt nicht)."""
+    res, tO = {}, today.toordinal()
+    for route, ser in hist.items():
+        ends, rows = {}, []
+        for dep, obs in ser.items():
+            dd = date.fromisoformat(dep)
+            f = dd.toordinal() - frist
+            if f > tO:
+                continue
+            ks, ds, o, vs, po = _reihe(obs)
+            e = next((po[x] for x in range(f, min(f + 4, f + frist)) if x in po), None)
+            if e is None:
+                continue
+            ends[dep] = e
+            rows += [(dd, f + frist - x, vs[i], ds[i].isocalendar()[:2]) for i, x in enumerate(o) if x < f and f + frist - x >= WBINS[0][0]]
+        res[route] = (ends, rows)
+    return res
+
+
+def _saison(ziel, x):
+    """Abstand zweier Abflugtage im Jahreslauf, wenn x aus einem früheren Jahr stammt (sonst None)."""
+    n = (ziel - x).days
+    return abs(n - 365.25 * round(n / 365.25)) if n > 200 else None
+
+
+def _belegt(wm, ci, hi):
+    """Ist „wird günstiger“ belegt? Vier Bedingungen, weil Abflugwochen nur wenige sind und dieselben Marktwellen erleben:
+    1 zweifach gruppierter Bereich ganz unter −3 %   2 dasselbe streng aus den Wochenmitteln (t-Verteilung)
+    3 in mindestens 80 % der Wochen günstiger   4 auch in zwei der letzten drei Wochen (merkt schnell, wenn sich das Muster dreht)
+    Je länger der Vorlauf, desto mehr schwankt der ganze Markt mit: ab 57 Tagen gilt −8 % statt −3 %, über 100 Tage nie belegt
+    (Fehlalarme in Zufallswelten ohne Muster, tools/prognose_test/dauertest.py: bis 100 Tage rund 0–5 %, darüber wären es 6–18 %)."""
+    import numpy as np
+    if hi > 100:
+        return False
+    k, th = len(wm), TH if hi <= 56 else 0.08
+    t = T975.get(k - 1, 2.0 if k > 16 else 9.9)
+    return bool(ci[1] < -th and np.mean(wm) + t * np.std(wm, ddof=1) / math.sqrt(k) < -th
+                and sum(x < -TH for x in wm) >= 0.8 * k and sum(x < -TH for x in wm[-3:]) >= 2)
+
+
+def wait_record(hist, today, ziel=None, roh=None):
+    """Je Strecke und Vorlauf: Preis am Fristtag ÷ Preis damals − 1, nur Abflüge, deren Frist erreicht ist – ohne Modell.
+    Lernt bei jedem Lauf weiter. Welche Abflüge zählen, hängt vom Abflugtag `ziel` ab, für den geraten wird:
+    - gab es dieselbe Jahreszeit schon in früheren Jahren (mindestens 4 Abflugwochen): genau diese, dazu die nahen Abflüge dieses Jahres
+    - sonst die letzten REZENT Abflugwochen; liegt `ziel` mehr als REICHT Tage dahinter, gilt nichts als belegt (fern = True)
+    ok = belegt (siehe _belegt). q: Preis am Fristtag, Viertel/Mitte/drei Viertel der Abflugtage; low: dieselbe Bilanz nur für Fälle,
+    deren Preis damals schon zwischen Viertel und Mitte lag. Test: tools/prognose_test/warteregel.py und dauertest.py."""
+    import numpy as np
+    ziel = ziel or today + timedelta(days=FRIST + REICHT)
+
+    def stat(q, fern, hi):
         wk = sorted({x[2] for x in q})
         if len(q) < 50 or len(wk) < 4:
             return None
         v = np.array([x[1] for x in q])
         ci = _boot2(lambda w: (w * v).sum() / w.sum(), [x[2] for x in q], [x[3] for x in q])
         wm = [float(np.mean([x[1] for x in q if x[2] == w])) for w in wk]
+        ok = _belegt(wm, ci, hi)
         return {"n": len(q), "mean": round(float(v.mean()), 3), "ci": ci, "cheaper": round(float(np.mean(v < -0.0001)), 2),
-                "weeks": [round(x, 2) for x in wm], "ok": ci[1] < -TH and sum(x < -TH for x in wm) >= 0.8 * len(wm)}
+                "weeks": [round(x, 2) for x in wm], "ok": ok and not fern, "ok0": ok}
     res = {}
-    for route, ser in hist.items():
-        rows, ends = [], {}
-        for dep, obs in ser.items():
-            dd = date.fromisoformat(dep)
-            f = dd - timedelta(days=FRIST)
-            if f > today:
-                continue
-            pm = {_dt(k): v for k, v in obs.items() if v}
-            z = [d for d in pm if f <= d < dd]
-            if not z:
-                continue
-            ends[dep] = pm[min(z)]
-            for d0, p in pm.items():
-                L = (dd - d0).days
-                if d0 < f and L >= WBINS[0][0]:
-                    rows.append((L, ends[dep] / p - 1, dd.isocalendar()[:2], d0.isocalendar()[:2], p))
-        if not ends:
+    for route, (alle, roh_) in (roh or _wait_rows(hist, today)).items():
+        tag = {d: date.fromisoformat(d) for d in alle}
+        if not tag:
             continue
+        woche = lambda ds: {tag[d].isocalendar()[:2] for d in ds}
+        frueher = {d for d, x in tag.items() if (a := _saison(ziel, x)) is not None and a <= SAISON}
+        fern = False
+        if len(woche(frueher)) >= 4:
+            nimm = frueher | {d for d, x in tag.items() if abs((ziel - x).days) <= SAISON}
+        else:
+            wo = sorted(woche(alle))[-REZENT:]
+            nimm = {d for d in alle if tag[d].isocalendar()[:2] in wo}
+            fern = (ziel - max(tag.values())).days > REICHT
+        ends = {d: alle[d] for d in nimm}
+        rows = [(L, ends[k] / p - 1, dd.isocalendar()[:2], w, p) for dd, L, p, w in roh_ if (k := dd.isoformat()) in ends]
         q = [round(float(x)) for x in np.percentile(list(ends.values()), [25, 50, 75])]
-        bins = [{"lo": lo, "hi": hi, **b} for lo, hi in WBINS if (b := stat([x for x in rows if lo <= x[0] <= hi]))]
-        res[route] = {"bins": bins, "deps": len(ends), "from": min(ends), "to": max(ends), "q": q,
-                      "low": stat([x for x in rows if 29 <= x[0] <= 100 and q[0] < x[4] <= q[1]])}   # schon günstiger als üblich
+        bins = [{"lo": lo, "hi": hi, **b} for lo, hi in WBINS if (b := stat([x for x in rows if lo <= x[0] <= hi], fern, hi))]
+        res[route] = {"bins": bins, "deps": len(ends), "wk": len(woche(nimm)), "from": min(ends), "to": max(ends), "q": q, "fern": fern,
+                      "saison": len(woche(frueher)) >= 4,
+                      "low": stat([x for x in rows if 29 <= x[0] <= 100 and q[0] < x[4] <= q[1]], fern, 100)}   # schon günstiger als üblich
     return res
 
 
-def _feat(route, dep, d0, pm, lowsofar, typ, hdays, hist):
+def wait_fuer(w, d0):
+    """Bilanz einer Strecke für genau diesen Abflugtag: Ohne frühere Jahre reicht die Erfahrung nur REICHT Tage über den letzten geprüften hinaus."""
+    fern = not w["saison"] and (d0 - date.fromisoformat(w["to"])).days > REICHT
+    if fern == w["fern"]:
+        return w
+    f = lambda b: b and {**b, "ok": b["ok0"] and not fern}
+    return {**w, "fern": fern, "bins": [f(b) for b in w["bins"]], "low": f(w["low"])}
+
+
+def wait_later(hist, today):
+    """Wäre eine spätere Frist besser? Je Kandidat (Tage vor Abflug) die Differenz zu FRIST auf denselben Fällen (29–100 Tage vorher) und der
+    Anteil Abflugtage ohne Preis zu dem Zeitpunkt. Nur Meldung auf der Seite – umgestellt wird von Hand."""
+    import numpy as np
+    A, res = _wait_rows(hist, today), {}
+    for K in SPAETER:
+        for route, (ends, rows) in _wait_rows(hist, today, K).items():
+            a = A.get(route, ({}, []))[0]
+            da = [d for d in a if (date.fromisoformat(d) - today).days <= max(0, K - 3)]        # Zeitpunkt K (samt Spielraum) ist vorbei
+            q = [((ends[k] - a[k]) / p, dd.isocalendar()[:2], w) for dd, L, p, w in rows if (k := dd.isoformat()) in a and k in ends and 29 <= L <= 100]
+            wk = {x[1] for x in q}
+            if len(q) < 50 or len(wk) < 3:
+                continue
+            v = np.array([x[0] for x in q])
+            ci = _boot2(lambda w: (w * v).sum() / w.sum(), [x[1] for x in q], [x[2] for x in q])
+            weg = sum(d not in ends for d in da) / max(1, len(da))
+            res.setdefault(route, {})[str(K)] = {"diff": round(float(v.mean()), 3), "ci": ci, "wk": len(wk), "deps": len({r for r in ends if r in a}), "weg": round(weg, 2),
+                                                 "ok": len(wk) >= SP_WOCHEN and ci[1] < 0 and v.mean() <= -TH and weg <= 0.05}
+    return res
+
+
+def _x(p, L, hol, T, prev, prev3, lo, nb, hin):
     """[1, log L, log² L, Ferien, Preis/typisch, typisch bekannt, Trend 7 T., Trend 3 T., über bisherigem Tief,
-    über Nachbartagen (±3), Richtung hin] – alles aus Daten bis einschließlich d0."""
-    dd = date.fromisoformat(dep)
-    p, L, T = pm[d0], max(2, (dd - d0).days), typ.get((route, dep))
-    prev, prev3 = _near(pm, d0 - timedelta(days=7), back=True), _near(pm, d0 - timedelta(days=3), back=True)
-    k = d0.strftime("%Y%m%d")
-    nb = [x for x in (hist.get((dd + timedelta(days=j)).isoformat(), {}).get(k) for j in (-3, -2, -1, 1, 2, 3)) if x]
-    return [1.0, math.log(L), math.log(L) ** 2, float(dep in hdays), math.log(p / T) if T else 0.0, float(bool(T)),
-            math.log(p / prev) if prev else 0.0, math.log(p / prev3) if prev3 else 0.0, math.log(p / lowsofar),
-            math.log(p / median(nb)) if nb else 0.0, float(route.split("-")[0] < route.split("-")[1])]
+    über Nachbartagen (±3), Richtung hin]"""
+    lg = math.log(max(2, L))
+    return [1.0, lg, lg ** 2, hol, math.log(p / T) if T else 0.0, float(bool(T)),
+            math.log(p / prev) if prev else 0.0, math.log(p / prev3) if prev3 else 0.0, math.log(p / lo),
+            math.log(p / median(nb)) if nb else 0.0, hin]
+
+
+NB = (-3, -2, -1, 1, 2, 3)      # Nachbartage
+
+
+def _feat(route, dep, d0, pm, lowsofar, typ, hdays, hist):
+    """Merkmale eines Tages – alles aus Daten bis einschließlich d0."""
+    dd, k = date.fromisoformat(dep), d0.strftime("%Y%m%d")
+    nb = [x for x in (hist.get((dd + timedelta(days=j)).isoformat(), {}).get(k) for j in NB) if x]
+    return _x(pm[d0], (dd - d0).days, float(dep in hdays), typ.get((route, dep)), _near(pm, d0 - timedelta(days=7), back=True),
+              _near(pm, d0 - timedelta(days=3), back=True), lowsofar, nb, float(route.split("-")[0] < route.split("-")[1]))
+
+
+MAXT = 550                # so viele Beobachtungstage zurück lernt die Regression (anderthalb Jahre: alle Jahreszeiten, Rechenzeit begrenzt)
 
 
 def _lowrows(hist, typ, hdays, keep, end):
     """Je (Abflugtag, Beobachtungstag): Merkmale, ob es binnen W Tagen um > TH günstiger wurde, log(Tief/Preis),
     dazu für Vergleiche: Fächer-Schlüssel und 14-Tage-Änderung. keep(d0, Fensterende) wählt Lern-/Testfälle."""
+    eO = end.toordinal()
     for route, ser in hist.items():
+        hin = float(route.split("-")[0] < route.split("-")[1])
         for dep, obs in ser.items():
-            pm = {_dt(k): v for k, v in obs.items() if v}
-            if len(pm) < 10:
+            ks, ds, o, vs, po = _reihe(obs)
+            n = len(ks)
+            if n < 10:
                 continue
-            dd, T, lo = date.fromisoformat(dep), typ.get((route, dep)), None
-            for d0 in sorted(pm):
-                p = pm[d0]
-                lo = p if lo is None else min(lo, p)
-                L, we = (dd - d0).days, min(d0 + timedelta(days=W), dd - timedelta(days=1))
-                if L < 2 or we > end or not keep(d0, we):
+            dd, T, lo, hol = date.fromisoformat(dep), typ.get((route, dep)), None, float(dep in hdays)
+            dO, pm = dd.toordinal(), dict(zip(ds, vs))
+            nbs = [x for x in (ser.get((dd + timedelta(days=j)).isoformat()) for j in NB) if x]
+            for i, x in enumerate(o):
+                p = vs[i]
+                lo = p if lo is None or p < lo else lo
+                L, bis = dO - x, min(x + W, dO - 1)
+                if L < 2 or bis > eO or x < eO - MAXT:
                     continue
-                fut = [v for d, v in pm.items() if d0 < d <= we]
-                if len(fut) < 3:
+                we = date.fromordinal(bis)
+                if not keep(ds[i], we):
                     continue
-                m = min(fut) / p
-                prev, p14 = _near(pm, d0 - timedelta(days=7), back=True), _near(pm, d0 + timedelta(days=H))
-                yield {"x": _feat(route, dep, d0, pm, lo, typ, hdays, ser), "low": m - 1 < -TH, "s": math.log(min(m, 1.0)),
-                       "dep": dep, "d0": d0, "L": L, "p": p, "pm": pm, "route": route, "we": we,
+                m, k = None, i + 1
+                while k < n and o[k] <= bis:
+                    m = vs[k] if m is None or vs[k] < m else m
+                    k += 1
+                if k - i - 1 < 3:
+                    continue
+                m /= p
+                prev, p14 = _nah(po, x - 7, -1)[0], _nah(po, x + H, 1)[0]
+                nb = [y for y in (q.get(ks[i]) for q in nbs) if y]
+                yield {"x": _x(p, L, hol, T, prev, _nah(po, x - 3, -1)[0], lo, nb, hin), "low": m - 1 < -TH, "s": math.log(min(m, 1.0)),
+                       "dep": dep, "d0": ds[i], "L": L, "p": p, "pm": pm, "route": route, "we": we,
                        "key": (_lbk(max(L, 2)), _rbk(p / T) if T else 1, _mbk(math.log(p / prev)) if prev else 1, dep in hdays),
-                       "up": (math.log(p14 / p) > TH) if p14 and d0 + timedelta(days=H) < dd else None}
+                       "up": (math.log(p14 / p) > TH) if p14 and x + H < dO else None}
 
 
 def _fit_low(rows):
     import numpy as np
     if len(rows) < 200:
         return None
-    A = np.array([r["x"] for r in rows])
-    t = np.array([float(r["low"]) for r in rows])
+    return _fit_arr(np.array([r["x"] for r in rows]), np.array([float(r["low"]) for r in rows]), np.array([r["s"] for r in rows]),
+                    len({r["dep"] for r in rows}))
+
+
+def _fit_arr(A, t, z, deps):
+    import numpy as np
     w = np.zeros(A.shape[1])
     for _ in range(30):                                   # Newton/IRLS mit L2-Strafe
         q = 1 / (1 + np.exp(-A @ w))
         H_ = A.T @ (A * (q * (1 - q))[:, None]) + L2 * np.eye(len(w))
-        w -= np.linalg.solve(H_, A.T @ (q - t) + L2 * w)
-    v = np.linalg.solve(A.T @ A + L2 * np.eye(A.shape[1]), A.T @ np.array([r["s"] for r in rows]))   # erwartete Ersparnis
-    return {"w": [round(float(x), 5) for x in w], "v": [round(float(x), 5) for x in v], "n": len(rows),
-            "deps": len({r["dep"] for r in rows}), "base": round(float(t.mean()), 3)}
+        dw = np.linalg.solve(H_, A.T @ (q - t) + L2 * w)
+        w -= dw
+        if np.abs(dw).max() < 1e-9:
+            break
+    v = np.linalg.solve(A.T @ A + L2 * np.eye(A.shape[1]), A.T @ z)   # erwartete Ersparnis
+    return {"w": [round(float(x), 5) for x in w], "v": [round(float(x), 5) for x in v], "n": len(t),
+            "deps": deps, "base": round(float(t.mean()), 3)}
 
 
 def _data_end(hist):
@@ -567,28 +697,44 @@ def backtest_low(hist, typ, hdays, maxcuts=12, step=7, minrows=1500):
     if not end:
         return None
     rows = list(_lowrows(hist, typ, hdays, lambda d0, we: True, end))
+    if not rows:
+        return None
+    A, y, z = np.array([r["x"] for r in rows]), np.array([float(r["low"]) for r in rows]), np.array([r["s"] for r in rows])
+    weO, d0O = np.array([r["we"].toordinal() for r in rows]), np.array([r["d0"].toordinal() for r in rows])
+    deps = np.array([r["dep"] for r in rows])
     c0 = end - timedelta(days=W + step - 1)
     c0 -= timedelta(days=c0.weekday())                       # Montag: die Zahlen springen nicht täglich
-    T, U, weeks = [], [], []
+    cuts = []
     for k in range(maxcuts):
-        c = c0 - timedelta(days=step * k)
-        lern = [r for r in rows if r["we"] < c]
-        test = [r for r in rows if c <= r["d0"] < c + timedelta(days=step)]
-        M = _fit_low(lern) if len(lern) >= minrows and test else None
-        if not M:
+        c = (c0 - timedelta(days=step * k)).toordinal()
+        lern, test = weO < c, np.where((d0O >= c) & (d0O < c + step))[0]
+        if lern.sum() < minrows or not len(test):
             break
-        cut = {r: {dep: {kk: v for kk, v in obs.items() if _dt(kk) < c} for dep, obs in ser.items()} for r, ser in hist.items()}
-        tab = train(cut, typ, hdays)
-        g = tab.get(())
-        base_up = g[1] / g[0] if g and g[0] else None
+        cuts.append((c, lern, test))
+    # Fächer für „steigt“: Verläufe in der Reihenfolge, in der ihr Ausgang bekannt wurde → je Stichtag nur Neues dazu
+    S, fan, si = sorted(_samples(hist, typ, hdays), key=lambda r: r["known"]), {}, 0
+    T, U, weeks = [], [], []
+    for c, lern, test in cuts[::-1]:
+        M = _fit_arr(A[lern], y[lern], z[lern], len(set(deps[lern])))
+        while si < len(S) and S[si]["known"] < c:
+            for k in _keys(S[si]["key"]):
+                t = fan.setdefault(k, [0, 0, set()])
+                t[0] += 1
+                t[1] += S[si]["y"] > TH
+                t[2].add(S[si]["dep"])
+            si += 1
+        g = fan.get(())
+        base_up = g[1] / g[0] if g else None
         t = [(_lowp(M, r["x"])[0], float(r["low"]), M["base"], 1 - math.exp(r["s"]), (r["route"], date.fromisoformat(r["dep"]).isocalendar()[:2]), c)
-             for r in test]
-        weeks.append([c.isoformat(), len(t), round(1 - sum((p - y) ** 2 for p, y, *_ in t) / sum((b - y) ** 2 for _, y, b, *_ in t), 3)])
+             for r in (rows[i] for i in test)]
+        weeks.append([date.fromordinal(c).isoformat(), len(t),
+                      round(1 - sum((p - y_) ** 2 for p, y_, *_ in t) / sum((b - y_) ** 2 for _, y_, b, *_ in t), 3)])
         T += t
-        for r, x in zip(test, t):
+        for i, x in zip(test, t):
+            r = rows[i]
             if r["up"] is not None and base_up is not None:
-                f = forecast(tab, r["key"])
-                U.append((f["up"] if f else base_up, float(r["up"]), base_up, x[4], c))
+                f = next((q for q in (fan.get(k) for k in _keys(r["key"])) if q and q[0] >= 40 and len(q[2]) >= 15), None)
+                U.append((round(f[1] / f[0], 2) if f else base_up, float(r["up"]), base_up, x[4], c))
     if not T:
         return None
 
@@ -605,9 +751,9 @@ def backtest_low(hist, typ, hdays, maxcuts=12, step=7, minrows=1500):
         sav[i][1] += d
     bss, ci = skill(T)
     up_bss, up_ci = skill(U) if U else (None, None)
-    return {"n": len(T), "bss": bss, "ci": ci, "weeks": weeks[::-1], "cal": cal, "up_bss": up_bss, "up_ci": up_ci,
+    return {"n": len(T), "bss": bss, "ci": ci, "weeks": weeks, "cal": cal, "up_bss": up_bss, "up_ci": up_ci,
             "sav": [round(x[1] / x[0], 3) if x[0] >= CONF_MIN else None for x in sav],
-            "from": weeks[-1][0], "to": (date.fromisoformat(weeks[0][0]) + timedelta(days=step - 1)).isoformat(), "end": end.isoformat()}
+            "from": weeks[0][0], "to": (date.fromisoformat(weeks[-1][0]) + timedelta(days=step - 1)).isoformat(), "end": end.isoformat()}
 
 
 def exp_saving(lf, btl):

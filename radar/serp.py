@@ -153,7 +153,7 @@ def _plan(T, F, today, now, hol, px=None):
         age = max(ages) if ages and (len(ages) >= 0.75 * len(days) or empty >= 2) else math.inf
         v = F["vol"].get(f"{r}|{i}", 0.2)
         iv *= 1.5 if v < 0.05 else 1.0 if v < 0.25 else 0.75 if v < 0.5 else 0.5   # Preisbewegung
-        iv = max(iv, 1.0)                                                          # höchstens 1× täglich
+        iv = 1.0 if i == 0 and {o, d} == {C.HOME, C.DEST} else max(iv, 1.0)        # Direktstrecke, nächste 60 Tage: genau täglich (Lerndaten ohne Lücken)
         w *= deal.get((o, d), 1.0)
         iv *= 8 if empty >= 4 else 4 if empty >= 2 else 1                          # mehrmals nichts gefunden
         if any(x in hol for x in days):
