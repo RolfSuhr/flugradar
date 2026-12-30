@@ -114,7 +114,9 @@ def advise(dep, today, price, series, curve, neighbors_med, hdays, gi=None, fc=N
     low_ok = bool(lf and btl and (btl.get("bss") or 0) > 0.05)       # Modell war im Rückblick klar besser als Pauschalquote
     up_ok = bool(btl and (btl.get("up_bss") or 0) >= UP_SKILL)
     sim = (btl or {}).get("sim") or {}
-    ev = (f" Im Rückblick-Test zahlte, wer bei diesem Rat wartete, im Schnitt {-sim['paid']:.0%} weniger als bei sofortiger Buchung."
+    ev = (f" Im Rückblick-Test zahlte, wer bei diesem Rat wartete, im Schnitt {-sim['paid']:.0%} weniger als bei sofortiger Buchung"
+          + (f" (bisher nur geprüft mit Preisen vom {_dm(btl['from'])} bis {_dm(btl['to'])} und {sim['deps']} Abflugtagen)."
+             if sim.get("deps") and btl.get("from") else ".")
           if sim.get("n", 0) >= 50 and (sim.get("paid") or 0) < -0.01 else "")
     if L0 <= 3:
         s, t = "buy", "Abflug in wenigen Tagen – jetzt buchen, wenn es passt."
@@ -466,12 +468,13 @@ def backtest_low(hist, typ, hdays, cuts=3, step=10):
     acc = {"n": 0, "b0": 0.0, "b1": 0.0, "u0": 0.0, "u1": 0.0, "un": 0}
     cal = [[0, 0] for _ in range(5)]
     sav = [[0, 0.0] for _ in range(5)]          # tatsächliche Ersparnis (Tief binnen 30 Tagen) je Wahrscheinlichkeitsklasse
-    sim = []
+    sim, used, sdep = [], [], set()              # used: Stichtage mit genug Lernfällen (bei wenig Historie oft nur einer)
     for k in range(cuts):
         c = end - timedelta(days=W + step * (k + 1))
         M = _fit_low(list(_lowrows(hist, typ, hdays, lambda d0, we: we < c, end)))
         if not M:
             continue
+        used.append(c)
         cut = {r: {dep: {kk: v for kk, v in obs.items() if _dt(kk) < c} for dep, obs in ser.items()} for r, ser in hist.items()}
         tab = train(cut, typ, hdays)
         g = tab.get(())
@@ -506,12 +509,14 @@ def backtest_low(hist, typ, hdays, cuts=3, step=10):
                     paid = pm[d]
                     break
             sim.append(paid / r["p"])
+            sdep.add((r["route"], r["dep"]))
     if not acc["n"]:
         return None
     return {"n": acc["n"], "bss": round(1 - acc["b1"] / acc["b0"], 3) if acc["b0"] else None,
             "up_bss": round(1 - acc["u1"] / acc["u0"], 3) if acc["u0"] else None, "cal": cal,
             "sav": [round(x[1] / x[0], 3) if x[0] >= CONF_MIN else None for x in sav],
-            "sim": {"n": len(sim), "paid": round(sum(sim) / len(sim) - 1, 3) if sim else None,
+            "cuts": len(used), "from": min(used).isoformat(), "to": (max(used) + timedelta(days=step - 1)).isoformat(),
+            "sim": {"n": len(sim), "deps": len(sdep), "paid": round(sum(sim) / len(sim) - 1, 3) if sim else None,
                     "cheaper": round(sum(x < 0.9999 for x in sim) / len(sim), 2) if sim else None,
                     "dearer": round(sum(x > 1.0001 for x in sim) / len(sim), 2) if sim else None},
             "end": end.isoformat()}
