@@ -90,7 +90,16 @@ Der Reiter „Flugsuche“ (beliebige Strecken, „Überall“, alle Flüge mit 
 - Der Sammler fragt Zwischenstopps und Multistopp gebündelt ab: {Hamburg, Lübeck, Gran Canaria, Mallorca} → 7 Stopp-Flughäfen und zurück (Art `zw`). Das sind **24 statt 56 Suchen je Abflugtag**, alle 363 benötigten Strecken bleiben abgedeckt. Kein Flughafen steht auf beiden Seiten einer Suche – sonst lässt Google die Flüge dorthin weg (getestet: 7 Städte → {…, Mallorca} lieferte 49 statt 114 Flüge).
 - Google antwortet beim Bremsen manchmal mit einer kurzen Seite ohne Flüge (`[[…],[[8,…]]]`). Die zählt nie als „kein Flug“: 6–10 s warten, bis zu 3× neu versuchen; bleiben 3 Seiten gebremst, pausiert der Lauf 2 Stunden.
 - „Kein Flug“ speichert die Inbox nur für Strecken, die der Radar braucht.
-- **Ab 1.2.1: Häppchen.** Die Automatik holt 250 Seiten mit voller Geschwindigkeit (3 gleichzeitig, gut 1 Minute), dann 30 Minuten Pause, dann das nächste Häppchen – per Wecker, bis nichts mehr fällig ist. So bleibt sie unter Googles Grenze (Google bremst nach gut 300 schnellen Seiten) und dein Anschluss bekommt keine Roboter-Abfragen. Bremst Google doch: Pause 30 → 60 → 120 Min. Umgangen wird die Bremse nicht (keine wechselnden IPs, keine gelöschten Cookies). Knopf „Jetzt alles holen“ im Fenster der Erweiterung.
+- **Ab 1.3.0: gleichmäßiger Takt statt Häppchen.** Messung 29./30.12.: Bei ~1 Seite/s bremste Google nach ~300 Seiten, bei ~2 Seiten/s (1.2.1, 3 gleichzeitig) nach 96–180 Seiten, danach war 1–2 Std. Sperre. Das passt zu einem „Topf“ mit ~100 Seiten, der sich mit ~0,6–0,7 Seiten/s nachfüllt. Schübe leeren den Topf und kosten jedes Mal eine Sperre (1.2.1 schaffte so nur ~150 Seiten/Std.). 1.3.0 fragt deshalb eine Seite nach der anderen ab:
+  - Start mit 1 Seite alle 2 s (30/Min.). Nach je 10 Min. ohne Bremse +10 %, nie über die gemerkte Obergrenze.
+  - Neue Bremse (nach guten Seiten): Obergrenze = 85 % des Tempos, bei dem es passierte; Tempo −40 %; 2 Min. Ruhe. Bleibt die nächste Seite gebremst: Pause 30 → 60 → 120 Min.
+  - Noch gesperrt (erste Seite nach der Pause gebremst): nur diese eine Abfrage, das Tempo bleibt.
+  - 24 Std. ohne Bremse: Obergrenze +5 %, damit der Sammler das Maximum wiederfindet.
+  - Abschnitte von bis zu 12 Min., dann Lieferung an den Radar und nach 30 s weiter.
+  - „Live bei Google prüfen“ auf der Seite hat Vorrang: die Automatik hält nach der laufenden Seite an und macht danach weiter.
+  - Jede Lieferung bringt Messwerte mit (Tempo, Obergrenze, Bremsereignisse). Der Radar legt sie in `meta/sammler_diag.jsonl` ab; die Info-Seite zeigt Tempo, Seiten und Bremsungen der letzten 24 Std.
+  - Test gegen ein nachgebautes Google mit Topf-Bremse (zeitlich verkürzt): nach zwei Bremsungen bei 94 % der Grenze eingependelt; „noch gesperrt“ kostet 1 Abfrage.
+  - Umgangen wird die Bremse nicht: keine wechselnden IPs, kein VPN, keine gelöschten Cookies. Der Sammler bleibt unter Googles Grenze. Knopf „Jetzt alles holen“ im Fenster der Erweiterung.
 
 ### SerpApi: Kontingent bis zum letzten Abruf nutzen (30.12.2026)
 

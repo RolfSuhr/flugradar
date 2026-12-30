@@ -169,7 +169,7 @@ def main():
         "home": C.HOME, "alt": C.ALT_HOME, "dest": C.DEST, "nights": C.NIGHTS,
         "horizon": {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT},
         "airports": {k: v for k, v in sub["ap"].items()}, "airlines": names, "hubs": hubs, "holidays": hol,
-        "direct": D, "insights": ins, "health": {**_health(runs, D, legs, now), "stays": _stays_health(store),
+        "direct": D, "insights": ins, "health": {**_health(runs, D, legs, now), "stays": _stays_health(store), "sdiag": _sdiag(store, now),
                                                  "source": _source(store, read_runs(store, 600)),
                                                  "fresh": plan.freshness(GR, st.px, today, now, sdone), "last_px": last_px,
                                                  "runs24": sum(1 for r in read_runs(store, 60)
@@ -285,6 +285,19 @@ def _source(store, runs):
             break
         since = ts
     return {"outage_since": since, "last_ok": next((ts for ts, bad in reversed(seq) if not bad), None)}
+
+
+def _sdiag(store, now):
+    """Sammler-Messwerte der letzten 24 Std.: Tempo, Seiten, Bremsungen (für Info-Seite und Auswertung)."""
+    p = Path(store) / "meta" / "sammler_diag.jsonl"
+    L = [json.loads(x) for x in p.read_text().splitlines()[-400:] if x.strip()] if p.exists() else []
+    if not L:
+        return None
+    t24 = now - timedelta(hours=24)
+    b = [x for l in L for x in l.get("brk", []) if x[0] >= t24.replace(tzinfo=timezone.utc).timestamp() * 1000]
+    return {"ts": L[-1]["ts"], "rate": L[-1].get("rate"), "ver": L[-1].get("ver"),
+            "pages24": sum(l.get("ok", 0) for l in L if l["ts"] >= t24.strftime("%Y-%m-%dT%H:%MZ")),
+            "brakes24": sum(1 for x in b if x[1] in (1, 3)), "blocked24": sum(1 for x in b if x[1] in (2, 4))}
 
 
 def _health(runs, D, legs, now):

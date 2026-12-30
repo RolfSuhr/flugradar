@@ -74,6 +74,18 @@ def _debug(store, name, dbg):
         old.unlink()
 
 
+def _diag(store, ts, d):
+    """Tempo und Bremsereignisse des Sammlers [Zeit ms, Art 1/2/3, Tempo davor je s, Seiten und Sek. im Abschnitt]."""
+    keep = {k: d[k] for k in ("ver", "rate", "ceil", "n", "ok", "secs") if isinstance(d.get(k), (int, float, str)) and not isinstance(d.get(k), bool)}
+    brk = [x[:5] for x in (d.get("brk") or [])[:200]
+           if isinstance(x, list) and len(x) >= 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in x[:5])]
+    p = Path(store) / "meta" / "sammler_diag.jsonl"
+    lines = p.read_text().splitlines()[-1999:] if p.exists() else []
+    lines.append(json.dumps({"ts": ts, **keep, "brk": brk}, separators=(",", ":")))
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("\n".join(lines) + "\n")
+
+
 def run(store, inbox, st, pairs, rows, today, stats):
     """Neue Lieferungen übernehmen → stats['inbox']."""
     files = sorted((Path(inbox) / "in").glob("*.json.gz")) if inbox else []
@@ -106,6 +118,8 @@ def run(store, inbox, st, pairs, rows, today, stats):
         od = datetime.strptime(ts, "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc).astimezone(ZoneInfo(C.TZ)).date().isoformat()
         if isinstance(j.get("dbg"), list) and j["dbg"]:
             _debug(store, f.name.split(".")[0], j["dbg"])
+        if isinstance(j.get("diag"), dict):                    # Sammler-Messwerte (Tempo, Bremsungen) für die Auswertung
+            _diag(store, ts, j["diag"])
         # Kalender: Tagesbestpreis (nur Nonstop-Suchen)
         for c in j.get("cal") or []:
             if not (isinstance(c, dict) and _ok_ctx(c) and c.get("stops") == 1 and _route_ok(c.get("o"), c.get("d"), pairs)):

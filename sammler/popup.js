@@ -6,7 +6,7 @@ async function show(){
   document.getElementById('st').innerHTML=(s.token?'':'<p class="bad">Noch kein Token – bitte in den Einstellungen eintragen.</p>')+
     (B?`<p class="ok"><b>Läuft gerade</b> seit ${t(B.t0)} · ${B.pages} Seiten fertig</p>`:'')+
     (P?`<p><b>Pause bis ${t(s.pause)}</b> (${s.pauseWhy.replace(/</g,'&lt;')}) – geht danach von selbst weiter</p>`:'')+
-    (!B&&!P?`<p>Automatik: <b>${s.auto?'an':'aus'}</b>${s.alast?` · zuletzt ${t(s.alast.t)}: ${s.alast.pages} Seiten`:''}</p>`:'');
+    (!B&&!P?`<p>Automatik: <b>${s.auto?'an':'aus'}</b>${s.alast?` · zuletzt ${t(s.alast.t)}: ${s.alast.pages} Seiten${s.alast.rate?` · Tempo ${Math.round(s.alast.rate*60)}/Min.`:''}`:''}</p>`:'');
   document.getElementById('log').innerHTML=s.log.map(x=>`<li><span class="k">${t(x.t)}</span> ${x.msg.replace(/</g,'&lt;')}</li>`).join('')||'<li class="k">noch nichts</li>';
 }
 document.getElementById('run').onclick=async e=>{e.target.disabled=true;e.target.textContent='Läuft …';

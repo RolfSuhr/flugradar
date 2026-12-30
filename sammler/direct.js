@@ -31,7 +31,7 @@ function ds1(html){
   try{const x=JSON.parse(blob);return !Array.isArray(x)?null:x.length<10?{throttle:true}:{inner:x}}catch(e){return null}
 }
 
-let noTfu=false, hard=0;   // hard: Seiten, die auch nach Wartezeit gebremst blieben
+let noTfu=false, hard=0, softN=0, dripMode=false;   // hard: nach Wartezeit weiter gebremst · softN: Bremsseiten gesamt
 async function gPage(os,ds,day,ns=true){
   let soft=0;
   for(let k=0;k<6;k++){
@@ -46,7 +46,7 @@ async function gPage(os,ds,day,ns=true){
     const h=await readDs1(r),x=ds1(h);
     if(x?.inner)return x.inner;
     // gebremst: 6–10 s warten, bis zu 3× neu versuchen; bleibt es dabei, zählt die Seite als „hart gebremst“ (3 → Pause)
-    if(x?.throttle){if(++soft>=2){if(++hard>=2)throw new Stop('Google bremst die Abrufe',0.5);throw new Error('Google bremst – diese Seite später')}await sleep(5000+Math.random()*3000);continue}
+    if(x?.throttle){softN++;if(dripMode)throw new Error('Google bremst – diese Seite später');if(++soft>=2){if(++hard>=2)throw new Stop('Google bremst die Abrufe',0.5);throw new Error('Google bremst – diese Seite später')}await sleep(5000+Math.random()*3000);continue}
     if(!noTfu){noTfu=true;continue}                 // ohne den Zusatz „alle Flüge“ noch einmal
     if(k>=1)throw new Error('Seite ohne Flugdaten');
     await sleep(1000);
@@ -77,33 +77,71 @@ async function gPool(jobs,onEach,par=3,gap=[250,900]){
   return {res,stop};
 }
 
-// Nonstop-Ergebnisse an den Radar – zu große Lieferungen teilen
-async function sendPg(pg){
-  if(!pg.length)return 0;
-  try{await dispatch({v:1,at:new Date().toISOString(),pg});return pg.length}
-  catch(e){if(/zu groß/.test(String(e?.message))&&pg.length>1){const h=Math.ceil(pg.length/2);return await sendPg(pg.slice(0,h))+await sendPg(pg.slice(h))}throw e}
+// Takt „knapp unter der Bremse“ (Messung 29./30.12.: gebremst nach ~300 Seiten bei 1/s, nach ~100–180 bei ~2/s,
+// danach 1–2 Std. Sperre → wie ein Topf mit ~100 Seiten, der sich mit ~0,6/s nachfüllt; darunter bremst Google nicht).
+// - eine Seite nach der anderen, Start 1 Seite je 2 s
+// - je 10 Min. ohne Bremse +10 % (auch über Abschnitte hinweg), nie über die gemerkte Obergrenze
+// - neue Bremse (nach guten Seiten): Obergrenze = 85 % des Tempos, bei dem es passierte; Tempo −40 %; 2 Min. Ruhe
+//   → nächste Seite wieder gebremst: Lauf endet (Pause 30 → 60 → 120 Min.); 429/Umleitung: Lauf endet sofort
+// - noch gesperrt (erste Seite nach der Pause gebremst): nur 1 Abfrage, Tempo bleibt – eine laufende Sperre sagt nichts übers Tempo
+// - 24 Std. ohne Bremse: Obergrenze +5 %, damit der Sammler das Maximum wiederfindet
+// brk: [Zeit ms, Art, Tempo/s, Seiten im Abschnitt, Sek. im Abschnitt]
+//   Art 1 = neue Bremse · 2 = danach weiter gebremst → Halt · 3 = 429/Umleitung · 4 = noch gesperrt · 5 = keine Daten (kein Bremsen)
+let R0=0.5, RMIN=0.05, RMAX=1, UP_MIN=10, COOL=120000, SEG=600, SEG_MS=12*6e4, preempt=false, wantResume=false;
+const nap=async ms=>{const e=Date.now()+ms;while(!preempt&&Date.now()<e)await sleep(Math.min(250,e-Date.now()))};
+function slow(T){T.ceil=Math.max(RMIN,T.rate*0.85);T.rate=Math.max(RMIN,T.rate*0.6);T.up=T.brk=Date.now()}
+async function gDrip(jobs,T,brk){
+  const res=new Array(jobs.length),t0=Date.now(),ev=k=>brk.push([Date.now(),k,+T.rate.toFixed(3),n,Math.round((Date.now()-t0)/1000)]);
+  let stop=null,seen=softN,n=0;hard=0;dripMode=true;T.rate=Math.min(T.rate,T.ceil);
+  try{
+    for(let k=0;k<jobs.length;k++){
+      if(preempt||Date.now()-t0>SEG_MS)break;
+      const ts=Date.now(),fresh=T.ok>T.brk;n++;                     // fresh: seit der letzten Bremse kamen gute Seiten
+      try{res[k]=await gJob(jobs[k])}
+      catch(e){if(e instanceof Stop){stop=e;if(fresh){ev(3);slow(T)}else ev(4);break}res[k]={err:String(e?.message||e)}}
+      if(softN>seen){seen=softN;
+        if(!fresh){stop=new Stop('Google bremst die Abrufe',0.5);ev(n>1?2:4);break}
+        ev(1);slow(T);await nap(COOL);continue}
+      if(!res[k].err)T.ok=Date.now();
+      if(k>=5&&res.slice(0,6).every(r=>r?.err)){stop=new Stop(`Google liefert keine Daten (${res[0].err})`,1);ev(5);break}
+      if(Date.now()-T.up>UP_MIN*6e4){T.rate=Math.min(RMAX,T.ceil,T.rate*1.1);T.up=Date.now()}
+      const gap=1000/T.rate*(0.8+Math.random()*0.4)-(Date.now()-ts);if(gap>0)await nap(gap);
+    }
+  }finally{dripMode=false}
+  return {res,stop,n};
+}
+
+// Nonstop-Ergebnisse an den Radar – zu große Lieferungen teilen; Messwerte (diag) nur im ersten Teil
+async function sendPg(pg,diag){
+  if(!pg.length&&!diag)return 0;
+  try{await dispatch({v:1,at:new Date().toISOString(),pg,...(diag?{diag}:{})});return pg.length}
+  catch(e){if(/zu groß/.test(String(e?.message))&&pg.length>1){const h=Math.ceil(pg.length/2);return await sendPg(pg.slice(0,h),diag)+await sendPg(pg.slice(h))}throw e}
 }
 const pairsOf=r=>r.o.reduce((s,a)=>s+r.d.filter(b=>b!==a).length,0);
 
-// Automatik: Häppchen von 250 Seiten mit voller Geschwindigkeit (3 gleichzeitig), dazwischen 30 Min. Pause –
-// so bleibt er unter Googles Grenze (Google bremst nach gut 300 schnellen Seiten). Bremst Google doch: 30 → 60 → 120 Min.
-// Weiter geht es per Wecker von selbst; neu geprüft wird außerdem alle 3 Std. und beim Chrome-Start.
-const PAUSE_MIN=[30,60,120], BITE=250, BREAK_MIN=30;
+// Automatik: Abschnitte von bis zu 300 Seiten bzw. 12 Min. im Takt (gDrip), danach nach 30 s sofort weiter.
+// Bremst Google hart: 30 → 60 → 120 Min. Pause. Neu geprüft wird außerdem alle 3 Std. und beim Chrome-Start.
+const PAUSE_MIN=[30,60,120];
 async function planAuto(first){
   const {auto=1}=await chrome.storage.local.get('auto');
   await chrome.alarms.clear('auto');
   if(auto)chrome.alarms.create('auto',{delayInMinutes:first?1:180,periodInMinutes:180});
 }
 const hhmm=t=>new Date(t).toLocaleString('de-DE',{weekday:'short',hour:'2-digit',minute:'2-digit'});
+const BUSY={ok:false,err:'Es läuft gerade schon eine Aktualisierung'};
 async function runAll(why){
-  if(running)return {ok:false,err:'Es läuft gerade schon eine Aktualisierung'};
+  if(running){if(why!=='Knopf')wantResume=true;return BUSY}               // Radar-Auftrag läuft → danach fortsetzen
   const c=await chrome.storage.local.get({auto:1,pause:0,pauseWhy:'',pauseN:0});
   if(why!=='Knopf'&&(!c.auto||c.pause>Date.now()))return {ok:false,err:c.auto?c.pauseWhy:'Automatik aus'};
   let L;
   try{const r=await fetch(SITE+'data/sammler_jobs.json',{cache:'no-store'});if(!r.ok)throw new Error(r.status);L=await r.json()}
   catch(e){await log('Auftragsliste vom Radar nicht erreichbar');return {ok:false,err:'Auftragsliste nicht erreichbar'}}
-  running=true;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000),t0=Date.now(),P={direct:1,out:2,ret:2,hop:2,zw:2,lm:3},cnt={1:0,2:0,3:0};
-  let pages=0,routes=0,part=0,stop=null,serr='',more=false;
+  if(running){if(why!=='Knopf')wantResume=true;return BUSY}
+  running=true;preempt=false;wantResume=false;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000),t0=Date.now(),P={direct:1,out:2,ret:2,hop:2,zw:2,lm:3},cnt={1:0,2:0,3:0};
+  let pages=0,routes=0,part=0,stop=null,serr='',more=false,tried=0;
+  const st0=await chrome.storage.local.get({tempo:null,brk:[]}),brk=st0.brk.slice(-200),nb=brk.length,t1=Date.now();
+  const T={rate:R0,ceil:RMAX,up:t1,cup:t1,ok:t1,brk:0,...(st0.tempo||{})};                 // Tempo, Obergrenze, Zeitpunkte
+  if(t1-Math.max(T.brk,T.cup)>864e5){T.ceil=Math.min(RMAX,T.ceil*1.05);T.cup=t1}           // 24 Std. ohne Bremse
   await chrome.storage.local.set({busy:{what:why==='Knopf'?'Abruf':'Automatik',t0,pages:0}});
   try{
     for(;;){
@@ -111,29 +149,30 @@ async function runAll(why){
       for(const k of Object.keys(done))if(now-done[k]>20*864e5)delete done[k];
       for(const [k,o,d,day,iv] of L.jobs||[]){const key=`${o}|${d}|${day}`;
         if(done[key]&&now-done[key]<(iv||24)*36e5*0.8)continue;
-        jobs.push({k,o:String(o).split(','),d:String(d).split(','),day,key});if(jobs.length>=BITE)break}
+        jobs.push({k,o:String(o).split(','),d:String(d).split(','),day,key});if(jobs.length>=SEG)break}
       if(!jobs.length)break;
-      more=jobs.length>=BITE;
-      part++;const r=await gPool(jobs,null,3,[250,900]);
+      part++;const r=await gDrip(jobs,T,brk);tried=r.n;
+      more=jobs.length>=SEG||r.n<jobs.length;
       const okI=r.res.map((x,i)=>x&&!x.err?i:-1).filter(i=>i>=0),ok=okI.map(i=>r.res[i]);
       for(const i of okI){done[jobs[i].key]=now;cnt[P[jobs[i].k]||3]++}
       await chrome.storage.local.set({done});
       pages+=ok.length;routes+=ok.reduce((s,x)=>s+pairsOf(x),0);
-      try{await sendPg(ok.map(x=>({o:x.o,d:x.d,day:x.day,f:x.f,ins:x.ins})))}catch(e){serr=String(e?.message||e)}
+      const diag={ver:chrome.runtime.getManifest().version,rate:+T.rate.toFixed(3),ceil:+T.ceil.toFixed(3),n:r.n,ok:ok.length,secs:Math.round((Date.now()-t0)/1000),brk:brk.slice(nb)};
+      try{await sendPg(ok.map(x=>({o:x.o,d:x.d,day:x.day,f:x.f,ins:x.ins})),diag)}catch(e){serr=String(e?.message||e)}
       await chrome.storage.local.set({busy:{what:why==='Knopf'?'Abruf':'Automatik',t0,pages}});
       if(r.stop){stop=r.stop;break}
-      break;                                                          // ein Häppchen je Lauf
+      break;                                                          // ein Abschnitt je Lauf
     }
-    const secs=Math.round((Date.now()-t0)/1000),upd={alast:{t:Date.now(),why,pages,p1:cnt[1],p2:cnt[2],p3:cnt[3],routes,secs,sent:!serr,serr,stop:stop?.message||''}};
+    const secs=Math.round((Date.now()-t0)/1000),upd={tempo:T,brk:brk.slice(-200),alast:{t:Date.now(),why,pages,p1:cnt[1],p2:cnt[2],p3:cnt[3],routes,secs,sent:!serr,serr,stop:stop?.message||'',rate:+T.rate.toFixed(3)}};
     if(stop){const n=Math.min(c.pauseN,PAUSE_MIN.length-1);upd.pause=Date.now()+PAUSE_MIN[n]*6e4;upd.pauseWhy=stop.message;upd.pauseN=c.pauseN+1;
       chrome.alarms.create('resume',{when:upd.pause+30000})}
-    else if(more&&!serr){upd.pause=Date.now()+BREAK_MIN*6e4;upd.pauseWhy='kurze Pause, damit Google nicht bremst';upd.pauseN=0;
-      chrome.alarms.create('resume',{when:upd.pause+30000})}
+    else if(more&&!serr){upd.pause=0;upd.pauseWhy='';upd.pauseN=0;chrome.alarms.create('resume',{when:Date.now()+30000})}
     else if(pages){upd.pause=0;upd.pauseWhy='';upd.pauseN=0}
     await chrome.storage.local.set(upd);
-    await log(`${serr?'✗':stop?'⏸':'✓'} ${pages} Google-Seiten in ${Math.max(1,Math.round(secs/60))} Min. (1 Direkt: ${cnt[1]} · 2 Zwischenstopps/Multistopp: ${cnt[2]} · 3 Rest: ${cnt[3]})`
+    const bn=brk.length-nb;
+    await log(`${serr?'✗':stop?'⏸':'✓'} ${pages} Google-Seiten in ${Math.max(1,Math.round(secs/60))} Min. · Tempo jetzt ${Math.round(T.rate*60)}/Min.${bn?` · ${bn}× gebremst`:''} (1 Direkt: ${cnt[1]} · 2 Zwischenstopps/Multistopp: ${cnt[2]} · 3 Rest: ${cnt[3]})`
       +(serr?` · Senden ging nicht: ${serr}`:'')+(stop?` · Google bremst – geht um ${hhmm(upd.pause)} von selbst weiter`
-        :more?` · Pause bis ${hhmm(upd.pause)}, damit Google nicht bremst – dann geht es von selbst weiter`:pages?' · alles Fällige geholt':' · alles aktuell'));
+        :more?' · geht gleich weiter':pages?' · alles Fällige geholt':' · alles aktuell'));
     return {ok:!serr&&!stop,n:pages,routes,err:serr||stop?.message||''};
   }finally{clearInterval(ka);running=false;await chrome.storage.local.remove('busy')}
 }
@@ -141,6 +180,7 @@ async function runAll(why){
 // Aufträge von der Radar-Seite (z. B. „Live bei Google prüfen“): direkt, mit Fortschritt; Nonstop-Funde gehen auch an den Radar
 async function runDirect(jobs,src){
   const radarTab=src?.tabId;
+  const pre=running;if(pre){preempt=true;for(let w=0;w<40&&running;w++)await sleep(500)}   // Automatik hält nach der laufenden Seite an
   if(running)return progress(radarTab,{done:true,ok:false,err:'Es läuft gerade schon eine Aktualisierung'});
   jobs=jobs.filter(j=>Array.isArray(j?.o)&&Array.isArray(j?.d)&&j.o.length&&j.d.length&&j.o.length<=7&&j.d.length<=7
     &&[...j.o,...j.d].every(a=>/^[A-Z]{3}$/.test(a))&&/^\d{4}-\d{2}-\d{2}$/.test(j.day||'')).slice(0,150);
@@ -160,5 +200,6 @@ async function runDirect(jobs,src){
     const err=stop?stop.message:!ok.length?(res.find(r=>r?.err)?.err||'Google hat nichts geliefert'):sendErr;
     progress(radarTab,{done:true,days,ok:!err,err,res:{cal:[],fl:Object.values(byDay).slice(0,60),calx:[],it:it.slice(0,400)}});
   }catch(e){progress(radarTab,{done:true,ok:false,err:String(e?.message||e)})}
-  finally{clearInterval(ka);running=false}
+  finally{clearInterval(ka);running=false;
+    if(pre||wantResume){wantResume=false;const {pause=0}=await chrome.storage.local.get('pause');chrome.alarms.create('resume',{when:Math.max(Date.now(),pause)+30000})}}   // Automatik danach fortsetzen
 }
