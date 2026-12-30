@@ -94,7 +94,7 @@ Der Reiter „Flugsuche“ (beliebige Strecken, „Überall“, alle Flüge mit 
 
 ### SerpApi: Kontingent bis zum letzten Abruf nutzen (30.12.2026)
 
-- Abrufe je Lauf = Rest ÷ voraussichtliche Läufe bis zur Erneuerung; die Läufe pro Tag misst der Radar selbst (Läufe innerhalb einer Stunde zählen einmal). Am letzten Tag vor der Erneuerung geht alles raus, was übrig ist. Keine Reserve mehr.
+- Der Rest wird gleichmäßig nach Zeit bis zur Erneuerung verteilt: jeder Lauf bekommt den Anteil der Stunden seit dem letzten Lauf (fällt ein GitHub-Lauf aus, holt der nächste ihn nach; Läufe kurz hintereinander kosten nichts extra). Am letzten Tag vor der Erneuerung geht alles raus, was übrig ist. Keine Reserve mehr, Stundenlimit des Kontos wird beachtet.
 - Reihenfolge streng wie beim Sammler: 1 Hamburg ⇄ Gran Canaria, 2 Zwischenstopps + Multistopp (immer dabei, nicht nur im großen Tarif), 3 Last Minute. Tage, die der Sammler gerade frisch geholt hat, zählen als geprüft.
 - SerpApi läuft auch weiter, wenn Google direkt wieder liefern sollte.
 

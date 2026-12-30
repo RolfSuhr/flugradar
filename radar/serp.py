@@ -1,8 +1,8 @@
 """Google-Preiskalender über SerpApi (Schlüssel: Umgebungsvariable SERPAPI_KEY).
 Ein Abruf = Tagesbestpreise einer Strecke (nur Nonstop, einfach, 1 Person) für bis zu 60 Tage.
 Kontingent bis zum letzten Abruf nutzen (Gratis-Tarif: 250 Abrufe/Monat):
-- Restkontingent + Erneuerungsdatum live von der Account-Schnittstelle (kostet nichts); Rest ÷ verbleibende Läufe
-  bis zur Erneuerung (Läufe/Tag selbst gemessen, GitHub lässt viele ausfallen) – der letzte Lauf davor nimmt alles
+- Restkontingent + Erneuerungsdatum live von der Account-Schnittstelle (kostet nichts); Rest
+  bis zur Erneuerung gleichmäßig nach Zeit verteilt (ausgefallene GitHub-Läufe holt der nächste nach) – der letzte Tag nimmt alles
 - Wichtigkeit wie beim Radar: 1 Hamburg ⇄ Gran Canaria, 2 Zwischenstopps + Multistopp, 3 Last Minute; nah vor fern
 - Abstand passt sich an: viel Preisbewegung → öfter, ruhig → seltener, Strecke ohne Flüge → viel seltener
 - nichts abfragen, was Google selbst wieder liefert oder der Browser-Sammler gerade frisch geholt hat"""
@@ -66,32 +66,29 @@ def _calendar(o, d, lo, hi, key):
 
 
 def _allowance(a, F, today, now):
-    """Abrufe für diesen Lauf = Rest ÷ voraussichtliche Läufe bis zur Erneuerung (gemessene Läufe/Tag der letzten
-    7 Tage); ist das voraussichtlich der letzte Lauf davor, alles, was übrig ist."""
+    """Abrufe für diesen Lauf: Rest gleichmäßig über die Zeit bis zur Erneuerung – je Lauf der Anteil der Stunden
+    seit dem letzten Lauf (fällt ein GitHub-Lauf aus, holt der nächste ihn nach; Läufe kurz hintereinander kosten
+    nichts extra). Am letzten Tag vor der Erneuerung alles, was übrig ist."""
     left = a["left"] - RESERVE
-    if left <= 0:
+    room = a["rate"] - a["hour"] if a["rate"] else left          # Stundenlimit des Kontos
+    if left <= 0 or room <= 0:
         return 0
     if not F.get("started"):
-        return min(left, START, a["rate"] or START)
+        return min(left, START, room)
     try:
         renew = date.fromisoformat(a["renew"][:10])
     except ValueError:
         renew = None
     if not renew or renew <= today:
         renew = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
-    days = max(0.0, (datetime.combine(renew, datetime.min.time()) - now).total_seconds() / 86400)
-    if days <= 1.0:                                            # letzter Tag vor der Erneuerung: alles
-        return left
-    week, last = [], None                                      # Läufe kurz nacheinander (z. B. nach Pushes) zählen einmal
-    for t in sorted(F.get("seen", [])):
-        if _ts(t) >= now - timedelta(days=7) and (last is None or _ts(t) - last >= timedelta(hours=1)):
-            week.append(t)
-            last = _ts(t)
-    span = min(7.0, max(1.0, (now - _ts(week[0])).total_seconds() / 86400)) if week else 1.0
-    rpd = max(1.0, len(week) / span) if week else 3.0
-    runs = math.floor((days - 1.0) * rpd)                     # Läufe nach diesem bis zum letzten Tag
-    return max(0, min(left, math.ceil(left / (runs + 1)), MAX_RUN))
-
+    days = (datetime.combine(renew, datetime.min.time()) - now).total_seconds() / 86400
+    last, F["paced"] = F.get("paced"), now.strftime("%Y-%m-%dT%H:%MZ")
+    if days <= 1.0:                                              # letzter Tag: alles
+        return min(left, room)
+    gap = min(24.0, (now - _ts(last)).total_seconds() / 3600) if last else 4.0
+    want = left / days * gap / 24 + F.get("carry", 0.0)
+    F["carry"] = round(want - math.floor(want), 3)
+    return min(math.floor(want), left, room, MAX_RUN)
 
 def _tasks(G, big=True):
     """→ [(von, nach, erster, letzter Vorlauftag, Grundabstand, Gewicht, Fenster-Nr.)]
@@ -174,7 +171,7 @@ def run(G, st, rows, ts, today, stats, google_ok=False, hol=()):
         stats["serp"] = {**s, "stopped": f"Konto: {type(e).__name__}: {e}"[:160]}
         return
     hol = set(hol)
-    F["seen"] = [t for t in F.get("seen", []) if _ts(t) >= now - timedelta(days=8)] + [now.strftime("%Y-%m-%dT%H:%MZ")]
+    F.pop("seen", None)
     T = _tasks(G)
     todo = _plan(T, F, today, now, hol, st.px)
     allow = _allowance(a, F, today, now)
