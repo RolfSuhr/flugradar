@@ -37,7 +37,7 @@ async function gPage(os,ds,day,ns=true){
   for(let k=0;k<6;k++){
     let r;
     // redirect: manual – jede Umleitung (Cookie-Zustimmung, Roboter-Prüfung, „nicht unterstützt“) beendet den Lauf
-    try{r=await fetch(gUrl(os,ds,day,ns,!noTfu),{credentials:'include',cache:'no-store',redirect:'manual'})}
+    try{r=await fetch(gUrl(os,ds,day,ns,!noTfu),{credentials:'include',cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(45000)})}
     catch(e){if(k>=1)throw new Error('Netzwerkfehler');await sleep(1500);continue}
     if(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))
       throw new Stop('Google leitet die Abfrage um – meist fehlt die Cookie-Zustimmung oder Google prüft auf Roboter. Bitte einmal google.com/travel/flights in Chrome öffnen',3);
@@ -90,7 +90,7 @@ async function gPool(jobs,onEach,par=3,gap=[250,900]){
 let R0=1/3, RMIN=0.05, RMAX=1/3, UP_MIN=10, COOL=120000, SEG=600, SEG_MS=12*6e4, preempt=false, wantResume=false;
 const nap=async ms=>{const e=Date.now()+ms;while(!preempt&&Date.now()<e)await sleep(Math.min(250,e-Date.now()))};
 function slow(T){T.ceil=Math.max(RMIN,T.rate*0.85);T.rate=Math.max(RMIN,T.rate*0.6);T.up=T.brk=Date.now()}
-async function gDrip(jobs,T,brk){
+async function gDrip(jobs,T,brk,onPage){
   const res=new Array(jobs.length),t0=Date.now(),ev=k=>brk.push([Date.now(),k,+T.rate.toFixed(3),n,Math.round((Date.now()-t0)/1000)]);
   let stop=null,seen=softN,n=0;hard=0;dripMode=true;T.rate=Math.min(T.rate,T.ceil);
   try{
@@ -102,7 +102,7 @@ async function gDrip(jobs,T,brk){
       if(softN>seen){seen=softN;
         if(!fresh){stop=new Stop('Google bremst die Abrufe',0.5);ev(n>1?2:4);break}
         ev(1);slow(T);await nap(COOL);continue}
-      if(!res[k].err)T.ok=Date.now();
+      if(!res[k].err){T.ok=Date.now();onPage&&onPage()}
       if(k>=5&&res.slice(0,6).every(r=>r?.err)){stop=new Stop(`Google liefert keine Daten (${res[0].err})`,1);ev(5);break}
       if(Date.now()-T.up>UP_MIN*6e4){T.rate=Math.min(RMAX,T.ceil,T.rate*1.1);T.up=Date.now()}
       const gap=1000/T.rate*(0.8+Math.random()*0.4)-(Date.now()-ts);if(gap>0)await nap(gap);
@@ -129,19 +129,34 @@ async function planAuto(first){
 }
 const hhmm=t=>new Date(t).toLocaleString('de-DE',{weekday:'short',hour:'2-digit',minute:'2-digit'});
 const BUSY={ok:false,err:'Es läuft gerade schon eine Aktualisierung'};
+// Wächter: alle 5 Min. (Wecker „wache“) – startet, sobald etwas fällig ist, keine Pause läuft und nichts arbeitet.
+// Fängt alles ab: alte Pausen, Neuladen, Chrome-Neustart, Ruhezustand, beendeter Hintergrund. War nichts fällig: 1 Std. Ruhe.
+chrome.alarms.get('wache').then(a=>{if(!a)chrome.alarms.create('wache',{delayInMinutes:1,periodInMinutes:5})});
+async function guard(){
+  if(running)return;
+  const c=await chrome.storage.local.get({auto:1,pause:0,pauseN:0,idle:0});
+  if(!c.auto)return awake(false);
+  if(c.pause>Date.now())return awake(c.pauseN<=6);                        // in der Pause wach bleiben, nach ~8 Std. Sperre nicht mehr
+  if(Date.now()-c.idle<36e5)return awake(false);
+  return runAll('Wächter');
+}
+// Rechner wach halten, solange noch etwas zu holen ist (Bildschirm darf ausgehen; zugeklappt schläft er trotzdem)
+function awake(on){try{on?chrome.power.requestKeepAwake('system'):chrome.power.releaseKeepAwake()}catch(e){}}
 async function runAll(why){
   if(running){if(why!=='Knopf')wantResume=true;return BUSY}               // Radar-Auftrag läuft → danach fortsetzen
   const c=await chrome.storage.local.get({auto:1,pause:0,pauseWhy:'',pauseN:0});
+  if(why!=='Knopf'&&c.auto&&c.pause>Date.now())chrome.alarms.create('resume',{when:c.pause+30000});   // Pause (auch einer alten Version): danach von selbst starten
   if(why!=='Knopf'&&(!c.auto||c.pause>Date.now()))return {ok:false,err:c.auto?c.pauseWhy:'Automatik aus'};
   let L;
-  try{const r=await fetch(SITE+'data/sammler_jobs.json',{cache:'no-store'});if(!r.ok)throw new Error(r.status);L=await r.json()}
-  catch(e){await log('Auftragsliste vom Radar nicht erreichbar');return {ok:false,err:'Auftragsliste nicht erreichbar'}}
+  try{const r=await fetch(SITE+'data/sammler_jobs.json',{cache:'no-store',signal:AbortSignal.timeout(30000)});if(!r.ok)throw new Error(r.status);L=await r.json()}
+  catch(e){if(why!=='Wächter')await log('Auftragsliste vom Radar nicht erreichbar');return {ok:false,err:'Auftragsliste nicht erreichbar'}}
   if(running){if(why!=='Knopf')wantResume=true;return BUSY}
   running=true;preempt=false;wantResume=false;const ka=setInterval(()=>chrome.runtime.getPlatformInfo(),20000),t0=Date.now(),P={direct:1,out:2,ret:2,hop:2,zw:2,lm:3},cnt={1:0,2:0,3:0};
   let pages=0,routes=0,part=0,stop=null,serr='',more=false,tried=0;
   const st0=await chrome.storage.local.get({tempo:null,brk:[]}),brk=st0.brk.slice(-200),nb=brk.length,t1=Date.now();
   const T={rate:R0,ceil:RMAX,up:t1,cup:t1,ok:t1,brk:0,...(st0.tempo||{})};T.ceil=Math.min(T.ceil,RMAX);                 // Tempo, Obergrenze, Zeitpunkte
   if(t1-Math.max(T.brk,T.cup)>864e5){T.ceil=Math.min(RMAX,T.ceil*1.05);T.cup=t1}           // 24 Std. ohne Bremse
+  awake(true);
   await chrome.storage.local.set({busy:{what:why==='Knopf'?'Abruf':'Automatik',t0,pages:0}});
   try{
     for(;;){
@@ -151,14 +166,13 @@ async function runAll(why){
         if(done[key]&&now-done[key]<(iv||24)*36e5*0.8)continue;
         jobs.push({k,o:String(o).split(','),d:String(d).split(','),day,key});if(jobs.length>=SEG)break}
       if(!jobs.length)break;
-      part++;const r=await gDrip(jobs,T,brk);tried=r.n;
+      part++;let live=0;const r=await gDrip(jobs,T,brk,()=>chrome.storage.local.set({busy:{what:why==='Knopf'?'Abruf':'Automatik',t0,pages:++live}}));tried=r.n;
       more=jobs.length>=SEG||r.n<jobs.length;
       const okI=r.res.map((x,i)=>x&&!x.err?i:-1).filter(i=>i>=0),ok=okI.map(i=>r.res[i]);
       for(const i of okI){done[jobs[i].key]=now;cnt[P[jobs[i].k]||3]++}
-      await chrome.storage.local.set({done});
       pages+=ok.length;routes+=ok.reduce((s,x)=>s+pairsOf(x),0);
       const diag={ver:chrome.runtime.getManifest().version,rate:+T.rate.toFixed(3),ceil:+T.ceil.toFixed(3),n:r.n,ok:ok.length,secs:Math.round((Date.now()-t0)/1000),brk:brk.slice(nb)};
-      try{await sendPg(ok.map(x=>({o:x.o,d:x.d,day:x.day,f:x.f,ins:x.ins})),diag)}catch(e){serr=String(e?.message||e)}
+      try{await sendPg(ok.map(x=>({o:x.o,d:x.d,day:x.day,f:x.f,ins:x.ins})),diag);await chrome.storage.local.set({done})}catch(e){serr=String(e?.message||e)}   // erledigt erst, wenn gesendet
       await chrome.storage.local.set({busy:{what:why==='Knopf'?'Abruf':'Automatik',t0,pages}});
       if(r.stop){stop=r.stop;break}
       break;                                                          // ein Abschnitt je Lauf
@@ -166,8 +180,11 @@ async function runAll(why){
     const secs=Math.round((Date.now()-t0)/1000),upd={tempo:T,brk:brk.slice(-200),alast:{t:Date.now(),why,pages,p1:cnt[1],p2:cnt[2],p3:cnt[3],routes,secs,sent:!serr,serr,stop:stop?.message||'',rate:+T.rate.toFixed(3)}};
     if(stop){const n=Math.min(c.pauseN,PAUSE_MIN.length-1);upd.pause=Date.now()+PAUSE_MIN[n]*6e4;upd.pauseWhy=stop.message;upd.pauseN=c.pauseN+1;
       chrome.alarms.create('resume',{when:upd.pause+30000})}
-    else if(more&&!serr){upd.pause=0;upd.pauseWhy='';upd.pauseN=0;chrome.alarms.create('resume',{when:Date.now()+30000})}
+    else if(serr){const n=Math.min(c.pauseN,2);upd.pause=Date.now()+[30,60,120][n]*6e4;upd.pauseWhy='Senden ging nicht: '+serr;upd.pauseN=c.pauseN+1;
+      chrome.alarms.create('resume',{when:upd.pause+30000})}
+    else if(more){upd.pause=0;upd.pauseWhy='';upd.pauseN=0;chrome.alarms.create('resume',{when:Date.now()+30000})}
     else if(pages){upd.pause=0;upd.pauseWhy='';upd.pauseN=0}
+    upd.idle=!stop&&!serr&&!more?Date.now():0;awake(!upd.idle);
     await chrome.storage.local.set(upd);
     const bn=brk.length-nb;
     await log(`${serr?'✗':stop?'⏸':'✓'} ${pages} Google-Seiten in ${Math.max(1,Math.round(secs/60))} Min. · Tempo jetzt ${Math.round(T.rate*60)}/Min.${bn?` · ${bn}× gebremst`:''} (1 Direkt: ${cnt[1]} · 2 Zwischenstopps/Multistopp: ${cnt[2]} · 3 Rest: ${cnt[3]})`

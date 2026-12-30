@@ -47,9 +47,10 @@ async function onCap(c,tabId){
 
 function schedule(){clearTimeout(timer);timer=setTimeout(()=>flush(),10000);chrome.alarms.create('flush',{delayInMinutes:0.5})}
 chrome.alarms.onAlarm.addListener(a=>{if(a.name==='flush'&&!running)flush();
+  if(a.name==='wache')guard().catch(e=>log(`Wächter: ${e?.message||e}`));
   if(a.name==='auto'||a.name==='resume')runAll(a.name==='auto'?'Zeitplan':'Fortsetzung').catch(e=>log(`Automatik: ${e?.message||e}`))});
-chrome.runtime.onInstalled.addListener(()=>planAuto(true));
-chrome.runtime.onStartup.addListener(()=>planAuto(true));
+chrome.runtime.onInstalled.addListener(()=>{chrome.storage.local.remove(['busy','idle']);planAuto(true)});
+chrome.runtime.onStartup.addListener(()=>{chrome.storage.local.remove('busy');planAuto(true)});
 chrome.storage.onChanged.addListener((c,area)=>{if(area==='local'&&c.auto)planAuto(false)});
 
 async function gz64(s){
@@ -67,7 +68,7 @@ async function dispatch(obj){
   if(p.length>60000)throw new Error('Lieferung zu groß');
   const r=await fetch(`https://api.github.com/repos/${repo}/actions/workflows/inbox.yml/dispatches`,{method:'POST',
     headers:{Authorization:`Bearer ${token}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},
-    body:JSON.stringify({ref:'main',inputs:{p}})});
+    body:JSON.stringify({ref:'main',inputs:{p}}),signal:AbortSignal.timeout(45000)});
   if(r.status!==204){let m='';try{m=(await r.json()).message||''}catch(e){}
     throw new Error(r.status===401?'Token ungültig oder abgelaufen':r.status===403||r.status===404?`Token darf das nicht (GitHub ${r.status}) – Rechte „Actions: Read and write“ für ${repo} nötig`:`GitHub ${r.status} ${m}`)}
 }
