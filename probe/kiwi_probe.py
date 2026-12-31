@@ -64,40 +64,55 @@ def dist(a, b):
 
 
 A, B = "2027-02-08", "2027-03-10"
-print("== 1. Preis ohne und mit einem Aufgabekoffer (1 Person, nonstop)", A, B)
-L = """HAJ-LPA LPA-HAJ HAM-LPA LPA-HAM HAJ-AGP AGP-LPA LPA-AGP AGP-HAJ HAJ-BCN BCN-LPA LPA-BCN BCN-HAJ HAJ-PMI PMI-LPA LPA-PMI PMI-HAJ HAM-STN STN-LPA LPA-STN
-STN-LBC HAM-MAD MAD-LPA LPA-MAD MAD-HAM HAJ-ZRH ZRH-LPA HAJ-FNC LPA-FNC FNC-HAJ HAJ-AMS AMS-LPA LPA-AMS HAM-DUB LPA-TFS HAJ-LIS LIS-LPA LPA-LIS LIS-HAJ HAJ-MXP BGY-LPA""".split()
-for r in L:
-    o, d = r.split("-")
-    a0, a1 = graph(o, d, A, B, True), graph(o, d, A, B, True, (1,))
-    print(f"{r}: ohne {len(a0)} Tage Median {S.median(a0.values()) if a0 else '-'} | mit {len(a1)} Tage Median {S.median(a1.values()) if a1 else '-'} | Aufschlag {dist(a0, a1)}", flush=True)
 
-print("== 2. Zwei Personen: Summe oder je Person?")
-for r in ("HAM-LPA", "LPA-STN", "HAJ-AGP"):
-    o, d = r.split("-")
-    x = {h: graph(o, d, A, B, True, h) for h in ((0,), (1,), (2,), (0, 0), (1, 0), (1, 1))}
-    for k in sorted(x[(0,)])[:6]:
-        print(r, k, {str(h): v.get(k) for h, v in x.items()})
 
-print("== 3. Mit Umsteigen (nächste Verbindung am selben Tag), ohne und mit Koffer")
-for r in ("HAJ-LPA", "LPA-HAJ", "HAM-LPA", "LPA-HAM", "LBC-LPA", "LPA-LBC"):
-    o, d = r.split("-")
-    a0, a1 = graph(o, d, A, B, False), graph(o, d, A, B, False, (1,))
-    print(f"{r}: ohne {len(a0)} Tage Median {S.median(a0.values()) if a0 else '-'} | mit {len(a1)} Tage Median {S.median(a1.values()) if a1 else '-'} | {dist(a0, a1)}", flush=True)
+def offers(o, d, a, b, limit, api, hold=(0,), sort="PRICE"):
+    v = var(o, d, a, b, True, hold, None, limit)
+    v["filter"]["limit"], v["filter"]["flightsApiLimit"], v["options"]["sortBy"] = limit, api, sort
+    t = time.time()
+    j = post("SearchOneWayItinerariesQuery", QO, v)
+    g = (j.get("data") or {}).get("onewayItineraries") or {}
+    if g.get("__typename") != "Itineraries":
+        return None, str(g.get("error") or j.get("errors") or g)[:300]
+    return g.get("itineraries") or [], f"{time.time() - t - 1:.1f} s, {len(json.dumps(j)) // 1024} KB"
 
-print("== 4. Einzelne Angebote: Fluggesellschaft, Zeiten, Gewicht des Koffers")
-for r in ("LPA-STN", "HAJ-AGP", "HAJ-LPA", "BCN-LPA", "HAM-LPA", "MAD-LPA"):
+
+print("== 5. Eine Abfrage = alle Flüge eines Monats? (Zahl der Angebote, Tage mit Angebot gegenüber Kalender)")
+for r in ("HAJ-LPA", "HAJ-AGP", "BCN-LPA", "HAM-PMI"):
     o, d = r.split("-")
-    for hold in ((0,), (1,)):
-        j = post("SearchOneWayItinerariesQuery", QO, var(o, d, "2027-02-16", "2027-02-20", True, hold, None, 6))
-        g = (j.get("data") or {}).get("onewayItineraries") or {}
-        if g.get("__typename") != "Itineraries":
-            print(r, hold, "FEHLER", str(g.get("error") or j.get("errors") or g)[:600])
+    cal = graph(o, d, A, B, True)
+    for limit, api in ((50, 25), (200, 25), (200, 200), (500, 500)):
+        it, info = offers(o, d, A, B, limit, api)
+        if it is None:
+            print(r, limit, api, "FEHLER", info)
             continue
-        for it in (g.get("itineraries") or [])[:5]:
-            sg = [s["segment"] for s in ((it.get("sector") or {}).get("sectorSegments") or [])]
-            bi = it.get("bagsInfo") or {}
-            tier = lambda t: [(x["tierPrice"]["amount"], [((b.get("weight") or {}).get("value")) for b in x.get("bags") or []]) for x in t or []]
-            print(r, hold, it["price"]["amount"], [(s["carrier"]["code"], s["code"], s["source"]["localTime"][:16], s["destination"]["localTime"][11:16]) for s in sg],
-                  "inkl.", bi.get("includedCheckedBags"), "Koffer", tier(bi.get("checkedBagTiers")), "Hand", bi.get("includedHandBags"), tier(bi.get("handBagTiers")), flush=True)
+        best = {}
+        for x in it:
+            sg = [s["segment"] for s in ((x.get("sector") or {}).get("sectorSegments") or [])]
+            k, p = sg[0]["source"]["localTime"][:10], float(x["price"]["amount"])
+            best[k] = min(best.get(k, 1e9), p)
+        diff = [round(best[k] - cal[k]) for k in best.keys() & cal.keys()]
+        print(r, "limit", limit, "api", api, "→", len(it), "Angebote,", len(best), "von", len(cal), "Tagen,", info, "| Abweichung zum Kalender", collections.Counter(diff).most_common(4), flush=True)
+print("== 6. Kürzere Fenster (7 Tage)")
+for r in ("HAJ-LPA", "BCN-LPA", "LPA-STN"):
+    o, d = r.split("-")
+    for limit, api in ((50, 25), (100, 100)):
+        it, info = offers(o, d, "2027-02-08", "2027-02-14", limit, api)
+        if it is None:
+            print(r, "FEHLER", info)
+            continue
+        days = collections.Counter(x["sector"]["sectorSegments"][0]["segment"]["source"]["localTime"][:10] for x in it)
+        print(r, limit, api, len(it), dict(sorted(days.items())), info, flush=True)
+print("== 7. Koffer je Fluggesellschaft (Preis, Gewicht) auf Strecken ab Hannover")
+al = {}
+for r in ("HAJ-LPA", "LPA-HAJ", "HAJ-PMI", "HAJ-BCN", "HAJ-ZRH", "HAJ-AMS", "HAJ-FRA", "HAJ-MUC", "HAJ-VIE", "HAJ-CPH", "HAJ-CDG", "HAJ-FUE", "FUE-LPA", "HAJ-TFS", "PMI-LPA", "AMS-LPA", "ZRH-LPA", "LIS-LPA", "FRA-LPA", "MUC-LPA", "CPH-LPA", "VIE-LPA"):
+    o, d = r.split("-")
+    it, info = offers(o, d, "2027-02-10", "2027-02-24", 50, 50)
+    for x in it or []:
+        sg = x["sector"]["sectorSegments"][0]["segment"]
+        bi = x.get("bagsInfo") or {}
+        t = (bi.get("checkedBagTiers") or [None])[0]
+        al.setdefault((sg["carrier"]["code"], r), collections.Counter())[(bi.get("includedCheckedBags"), t and round(float(t["tierPrice"]["amount"])), t and tuple((b.get("weight") or {}).get("value") for b in t["bags"]), bi.get("hasNoCheckedBaggage"))] += 1
+for k, v in sorted(al.items()):
+    print(k, v.most_common(4))
 print("Abrufe", N)
