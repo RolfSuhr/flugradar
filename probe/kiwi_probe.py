@@ -1,54 +1,41 @@
-"""Probelauf Papa-Reiter: neuer Kiwi-Weg (Strecken ab/nach Hannover, Kofferpreise, einmal Umsteigen) auf einer Kopie der Ablage.
-Schreibt nichts zurück, gibt die Daten gepackt im Protokoll aus."""
-import base64, collections, gzip, json, sys, time
-from datetime import datetime
+"""Gegenprobe Kofferpreis: gerechnet (Flug + Koffer je Fluggesellschaft) gegen Kiwis eigenen Preis mit Koffer für denselben Tag. Nur lesen."""
+import collections, statistics as S, sys, time
+from datetime import date, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from radar import config as C, kiwi, plan, routes
-from radar.store import State, now_iso
+from radar import kiwi
 
-store = Path("store")
-today, ts = datetime.now(ZoneInfo(C.TZ)).date(), now_iso()
-sub = routes.load(store)
-hubs, P = routes.hubs(sub), routes.papa(sub)
-print("Netz v", sub["v"], "Städte ab Hannover", len(P), "Papa-Strecken", len(routes.papa_pairs(P)))
-WAHL = {"Málaga", "Barcelona", "Mallorca", "Lissabon", "Madeira", "Teneriffa", "Fuerteventura", "Lanzarote", "Alicante", "London", "Amsterdam", "Frankfurt", "Färöer", "Glasgow"}
-PP = routes.papa_pairs([h for h in P if h["n"] in WAHL])
-st = State(store)
-need = plan.sam_groups(plan.groups(hubs, sub), hubs)[1]
-nb = {a for h in hubs if h["name"] in WAHL | {"Madrid", "Dublin", "Rom", "Mailand"} for a in h["airports"]}
-teil = {p for p in need if set(p) & nb}
-C.H_RET = C.H_OUT = C.H_HOP = 124
-kiwi.LEG_RUN = 700
-rows, stats, t0 = [], {}, time.time()
-kiwi.legs(st, sorted(teil), rows, ts, today, stats, PP)
-print("Ergebnis", stats, f"{time.time() - t0:.0f} s, LM-Zeilen {len(rows)}")
-F = st.flags["kiwi_legs"]
-print("Fehlerfenster", F.get("bad"))
+t = date.today()
+iso = lambda k: (t + timedelta(days=k)).isoformat()
 
-print("== Vollständig? Angebote gegen Kalender (Fenster 2), nur Strecken mit weniger als 50 Angeboten")
-fehlt = collections.Counter()
-for o, d in sorted(PP)[::2]:
-    a, b = (datetime.fromordinal(today.toordinal() + k).date().isoformat() for k in (32, 62))
+
+def cal(o, d, a, b, bag):
+    g = kiwi._post("useQuickNavPricesQuery", kiwi.Q, kiwi._vars(o, d, a, b, True, bag), "itineraryPriceGraph", "ItineraryPriceGraph")
+    time.sleep(1)
+    return {p["date"][:10]: float(p["price"]["roundedAmount"]) for p in g.get("prices") or [] if (p.get("price") or {}).get("roundedAmount")}
+
+
+A, W = [], collections.Counter()
+for r in ("HAJ-LPA LPA-HAJ HAJ-AGP AGP-HAJ HAJ-BCN BCN-HAJ HAJ-PMI PMI-HAJ HAJ-FUE HAJ-TFS HAM-LPA LPA-HAM HAM-AGP AGP-LPA LPA-AGP HAM-STN STN-LPA LPA-STN STN-LBC "
+          "LBC-AGP HAM-MAD MAD-LPA LPA-MAD HAM-DUB DUB-LPA LPA-BCN BCN-LPA BGY-LPA LPA-ALC ALC-LBC").split():
+    o, d = r.split("-")
     try:
-        got, fl, L, n = kiwi._month(o, d, a, b)
+        smp = kiwi._bag(kiwi._offers(o, d, iso(14), iso(44)))                # Stichprobe wie im Radar
         time.sleep(1)
-        cal = kiwi._graph(o, d, a, b, True)
-        time.sleep(1)
+        for lo in (32, 94):
+            got, fl, L, n = kiwi._month(o, d, iso(lo), iso(lo + 30))
+            time.sleep(1)
+            real, res = cal(o, d, iso(lo), iso(lo + 30), 1), []
+            for k in got.keys() & real.keys():
+                fs = fl.get(k) or [[got[k], "", "", "", "", 0, ""]]
+                c = [f[0] + b[0] for f in fs if (b := smp.get(f[1]) or smp.get(""))]
+                if c:
+                    res.append(min(c) - real[k])
+                    A.append((min(c), real[k], r, k))
+            if res:
+                print(f"{r} ab Tag {lo}: {len(res)} Tage, Abweichung Median {S.median(res):+.0f} €, größte {max(res, key=abs):+.0f} €", flush=True)
     except Exception as e:
-        print(o, d, type(e).__name__, str(e)[:100])
-        continue
-    diff = [round(got[k] - cal[k]) for k in got.keys() & cal.keys()]
-    print(f"{o}-{d}: {len(L)} Angebote, Tage {len(got)}/{len(cal)}, fehlen {sorted(cal.keys() - got.keys())[:4]}, zu viel {sorted(got.keys() - cal.keys())[:3]}, Abweichung {collections.Counter(diff).most_common(3)}")
-    if n == 1:
-        fehlt["fehlt"] += len(cal.keys() - got.keys()); fehlt["da"] += len(got.keys() & cal.keys())
-print("Summe ohne Kalender-Ergänzung:", dict(fehlt))
-
-ks = {f"{o}-{d}" for o, d in PP}
-px = {k: {q: e[q] for q in ("k", "u") if q in e} for k, e in st.px.items() if k.split("|")[0] in ks or "u" in e}
-z = base64.b64encode(gzip.compress(json.dumps({"px": px, "bags": st.flags["bags"], "F": F, "sub": sub}, ensure_ascii=False, separators=(",", ":")).encode(), 9)).decode()
-print("DATEN-ANFANG", len(px), len(z))
-for i in range(0, len(z), 4000):
-    print("D:" + z[i:i + 4000])
-print("DATEN-ENDE")
+        print(r, type(e).__name__, str(e)[:120])
+x = [a - b for a, b, *_ in A]
+print(f"GESAMT {len(x)} Tage: Median {S.median(x):+.1f} €, genau (±3 €) {sum(abs(v) <= 3 for v in x) / len(x):.0%}, ±10 € {sum(abs(v) <= 10 for v in x) / len(x):.0%}, ±20 € {sum(abs(v) <= 20 for v in x) / len(x):.0%}, mittlerer Fehler {S.mean(abs(v) for v in x):.1f} €")
+print("größte Fehler", sorted(A, key=lambda y: -abs(y[0] - y[1]))[:8])
