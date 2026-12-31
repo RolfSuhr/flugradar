@@ -52,6 +52,11 @@ def load(store: Path, today: date):
         items = _fetch(today)
         if not any(i["reg"] == "DE-SH" for i in items):
             raise ValueError("keine SH-Ferien geliefert")
+        # Abgelaufene Ferien behalten: Das Modell lernt aus alten Abflügen und muss wissen, dass sie in den Ferien lagen
+        alt = json.loads(p.read_text())["items"] if p.exists() else []
+        neu = {(i["reg"], i["name"], i["from"][:7]) for i in items}
+        ab = (today - timedelta(days=30)).isoformat()
+        items += [i for i in alt if i["to"] < ab and (i["reg"], i["name"], i["from"][:7]) not in neu]
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"v": 3, "fetched": int(time.time()), "items": items}, ensure_ascii=False))
         return items

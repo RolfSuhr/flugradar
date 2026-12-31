@@ -1,127 +1,54 @@
-"""Test für den Papa-Reiter: Liefert der Kiwi-Preiskalender Preise mit Aufgabekoffer, und wie viel kostet der Koffer je Strecke?
-Nur Lesen, höchstens 1 Abruf je Sekunde, keine Umgehung: bei 403/429 Ende."""
-import collections, json, statistics as S, sys, time, urllib.error, urllib.request
+"""Probelauf Papa-Reiter: neuer Kiwi-Weg (Strecken ab/nach Hannover, Kofferpreise, einmal Umsteigen) auf einer Kopie der Ablage.
+Schreibt nichts zurück, gibt die Daten gepackt im Protokoll aus."""
+import base64, collections, gzip, json, sys, time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from radar import config as C, kiwi, plan, routes
+from radar.store import State, now_iso
 
-API = "https://api.skypicker.com/umbrella/v2/graphql?featureName="
-UA = "flugradar/1.0 (+https://rolfsuhr.github.io/flugradar/)"
-QG = ("query useQuickNavPricesQuery($search: SearchPriceGraphInput $filter: ItinerariesFilterInput $options: ItinerariesOptionsInput) "
-      "{ itineraryPriceGraph(search: $search, filter: $filter, options: $options) { __typename ... on ItineraryPriceGraph "
-      "{ prices { date price { roundedAmount } } } ... on AppError { error: message } } }")
-QO = ("query SearchOneWayItinerariesQuery($search: SearchOnewayInput $filter: ItinerariesFilterInput $options: ItinerariesOptionsInput) "
-      "{ onewayItineraries(search: $search, filter: $filter, options: $options) { __typename ... on AppError { error: message } ... on Itineraries "
-      "{ itineraries { __typename ... on ItineraryOneWay { price { amount } bagsInfo { includedCheckedBags includedHandBags hasNoCheckedBaggage "
-      "checkedBagTiers { tierPrice { amount } bags { weight { value } } } handBagTiers { tierPrice { amount } bags { weight { value } } } } "
-      "sector { sectorSegments { segment { source { localTime station { code } } destination { localTime station { code } } carrier { code name } code } } } } } } } }")
-N = 0
+store = Path("store")
+today, ts = datetime.now(ZoneInfo(C.TZ)).date(), now_iso()
+sub = routes.load(store)
+hubs, P = routes.hubs(sub), routes.papa(sub)
+print("Netz v", sub["v"], "Städte ab Hannover", len(P), "Papa-Strecken", len(routes.papa_pairs(P)))
+WAHL = {"Málaga", "Barcelona", "Mallorca", "Lissabon", "Madeira", "Teneriffa", "Fuerteventura", "Lanzarote", "Alicante", "London", "Amsterdam", "Frankfurt", "Färöer", "Glasgow"}
+PP = routes.papa_pairs([h for h in P if h["n"] in WAHL])
+st = State(store)
+need = plan.sam_groups(plan.groups(hubs, sub), hubs)[1]
+nb = {a for h in hubs if h["name"] in WAHL | {"Madrid", "Dublin", "Rom", "Mailand"} for a in h["airports"]}
+teil = {p for p in need if set(p) & nb}
+C.H_RET = C.H_OUT = C.H_HOP = 124
+kiwi.LEG_RUN = 700
+rows, stats, t0 = [], {}, time.time()
+kiwi.legs(st, sorted(teil), rows, ts, today, stats, PP)
+print("Ergebnis", stats, f"{time.time() - t0:.0f} s, LM-Zeilen {len(rows)}")
+F = st.flags["kiwi_legs"]
+print("Fehlerfenster", F.get("bad"))
 
-
-def post(feature, query, var):
-    global N
-    N += 1
-    time.sleep(1.0)
-    req = urllib.request.Request(API + feature, data=json.dumps({"query": query, "variables": var}).encode(),
-                                 headers={"content-type": "application/json", "user-agent": UA})
+print("== Vollständig? Angebote gegen Kalender (Fenster 2), nur Strecken mit weniger als 50 Angeboten")
+fehlt = collections.Counter()
+for o, d in sorted(PP)[::2]:
+    a, b = (datetime.fromordinal(today.toordinal() + k).date().isoformat() for k in (32, 62))
     try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        body = e.read()[:300]
-        if e.code in (403, 429):
-            print("ABBRUCH", e.code, body)
-            sys.exit(0)
-        return {"errors": f"HTTP {e.code} {body}"}
+        got, fl, L, n = kiwi._month(o, d, a, b)
+        time.sleep(1)
+        cal = kiwi._graph(o, d, a, b, True)
+        time.sleep(1)
+    except Exception as e:
+        print(o, d, type(e).__name__, str(e)[:100])
+        continue
+    diff = [round(got[k] - cal[k]) for k in got.keys() & cal.keys()]
+    print(f"{o}-{d}: {len(L)} Angebote, Tage {len(got)}/{len(cal)}, fehlen {sorted(cal.keys() - got.keys())[:4]}, zu viel {sorted(got.keys() - cal.keys())[:3]}, Abweichung {collections.Counter(diff).most_common(3)}")
+    if n == 1:
+        fehlt["fehlt"] += len(cal.keys() - got.keys()); fehlt["da"] += len(got.keys() & cal.keys())
+print("Summe ohne Kalender-Ergänzung:", dict(fehlt))
 
-
-def var(o, d, a, b, direct, hold=(0,), hand=None, limit=25):
-    f = {"allowChangeInboundDestination": True, "allowChangeInboundSource": True, "allowDifferentStationConnection": True,
-         "enableSelfTransfer": True, "enableThrowAwayTicketing": False, "enableTrueHiddenCity": False,
-         "transportTypes": ["FLIGHT"], "contentProviders": ["KIWI"], "flightsApiLimit": 25, "limit": limit}
-    if direct:
-        f["maxStopsCount"] = 0
-    if limit == 25:
-        f.pop("limit")
-    return {"search": {"itinerary": {"source": {"ids": [f"Station:airport:{o}"]}, "destination": {"ids": [f"Station:airport:{d}"]},
-                                     "outboundDepartureDate": {"start": f"{a}T00:00:00", "end": f"{b}T23:59:59"}},
-                       "passengers": {"adults": len(hold), "children": 0, "infants": 0, "adultsHoldBags": list(hold),
-                                      "adultsHandBags": list(hand or [0] * len(hold)), "childrenHoldBags": [], "childrenHandBags": []},
-                       "cabinClass": {"cabinClass": "ECONOMY", "applyMixedClasses": False}},
-            "filter": f, "options": {"sortBy": "PRICE", "contentProviders": ["KIWI"], "currency": "eur", "locale": "de", "market": "de",
-                                     "partner": "skypicker", "partnerMarket": "de", "affilID": "skypicker", "storeSearch": False}}
-
-
-def graph(o, d, a, b, direct, hold=(0,), hand=None):
-    j = post("useQuickNavPricesQuery", QG, var(o, d, a, b, direct, hold, hand))
-    g = (j.get("data") or {}).get("itineraryPriceGraph") or {}
-    if g.get("__typename") != "ItineraryPriceGraph":
-        print("  FEHLER", o, d, str(g.get("error") or j.get("errors") or g)[:200])
-        return {}
-    return {p["date"][:10]: float(p["price"]["roundedAmount"]) for p in g.get("prices") or [] if (p.get("price") or {}).get("roundedAmount")}
-
-
-def dist(a, b):
-    x = [round(b[k] - a[k]) for k in sorted(a.keys() & b.keys())]
-    return f"n={len(x)} Median {S.median(x):+.0f} | " + " ".join(f"{k:+d}×{n}" for k, n in collections.Counter(x).most_common(7)) if x else "keine"
-
-
-A, B = "2027-02-08", "2027-03-10"
-
-
-def offers(o, d, a, b, limit, api, hold=(0,), sort="PRICE"):
-    v = var(o, d, a, b, True, hold, None, limit)
-    v["filter"]["limit"], v["filter"]["flightsApiLimit"], v["options"]["sortBy"] = limit, api, sort
-    t = time.time()
-    j = post("SearchOneWayItinerariesQuery", QO, v)
-    g = (j.get("data") or {}).get("onewayItineraries") or {}
-    if g.get("__typename") != "Itineraries":
-        return None, str(g.get("error") or j.get("errors") or g)[:300]
-    return g.get("itineraries") or [], f"{time.time() - t - 1:.1f} s, {len(json.dumps(j)) // 1024} KB"
-
-
-Q2 = QO.replace("... on ItineraryOneWay { price", "... on ItineraryOneWay { travelHack { isTrueHiddenCity isVirtualInterlining isThrowawayTicket } price")
-EETZ = {"LPA": 0, "TFS": 0, "TFN": 0, "ACE": 0, "FUE": 0, "FNC": 0, "LIS": 0, "OPO": 0, "FAO": 0, "STN": 0, "LGW": 0, "LHR": 0, "LTN": 0, "DUB": 0, "MAN": 0, "EDI": 0, "BRS": 0, "BHX": 0, "GLA": 0}
-
-
-def tot(sg):
-    f = lambda t: time.mktime(time.strptime(t[:16], "%Y-%m-%dT%H:%M")) / 60
-    a, b = sg[0]["source"], sg[-1]["destination"]
-    return round(f(b["localTime"]) - f(a["localTime"]) - 60 * (EETZ.get(b["station"]["code"], 1) - EETZ.get(a["station"]["code"], 1)))
-
-
-print("== 8. Einmal umsteigen (höchstens 1 Stopp), Preis inkl. 1 Koffer, 10-Tage-Fenster")
-ok = Q2
-for r in ("HAJ-LPA", "LPA-HAJ", "HAM-LPA", "LPA-HAM", "LBC-LPA", "LPA-LBC"):
-    o, d = r.split("-")
-    for a, b in (("2027-02-08", "2027-02-17"), ("2027-04-10", "2027-04-19")):
-        v = var(o, d, a, b, False, (1,), None, 50)
-        v["filter"].update(limit=50, flightsApiLimit=50, maxStopsCount=1)
-        j = post("SearchOneWayItinerariesQuery", ok, v)
-        g = (j.get("data") or {}).get("onewayItineraries") or {}
-        if g.get("__typename") != "Itineraries" and ok is Q2:
-            print("travelHack geht nicht:", str(j.get("errors") or g)[:300])
-            ok = QO
-            j = post("SearchOneWayItinerariesQuery", ok, v)
-            g = (j.get("data") or {}).get("onewayItineraries") or {}
-        L = g.get("itineraries") or []
-        rows = []
-        for x in L:
-            sg = [s["segment"] for s in x["sector"]["sectorSegments"]]
-            rows.append((sg[0]["source"]["localTime"][:10], float(x["price"]["amount"]), len(sg) - 1, tot(sg), "+".join(s["carrier"]["code"] for s in sg),
-                         ">".join([sg[0]["source"]["station"]["code"]] + [s["destination"]["station"]["code"] for s in sg]), sg[0]["source"]["localTime"][11:16] + "-" + sg[-1]["destination"]["localTime"][5:16],
-                         (x.get("travelHack") or {}).get("isVirtualInterlining")))
-        days = {x[0] for x in rows}
-        n1 = [x for x in rows if x[2] == 1]
-        print(f"{r} {a}: {len(rows)} Angebote, {len(days)} Tage, mit Umstieg {len(n1)}, davon ≤ 12 Std. {sum(x[3] <= 720 for x in n1)}", flush=True)
-        for x in sorted(n1, key=lambda x: x[1])[:4] + sorted((x for x in n1 if x[3] <= 720), key=lambda x: x[1])[:3]:
-            print("    ", x)
-print("== 9. Kofferpreis im Winter und Sommer")
-for r in ("STN-LPA", "LPA-STN", "BGY-LPA", "AGP-LPA", "HAM-LPA", "HAJ-LPA", "HAM-STN", "AGP-LBC"):
-    o, d = r.split("-")
-    for a, b in (("2027-02-01", "2027-02-28"), ("2027-04-01", "2027-04-30"), ("2027-06-01", "2027-06-28")):
-        it, info = offers(o, d, a, b, 50, 50)
-        c = {}
-        for x in it or []:
-            sg = x["sector"]["sectorSegments"][0]["segment"]
-            t = ((x.get("bagsInfo") or {}).get("checkedBagTiers") or [None])[0]
-            c.setdefault(sg["carrier"]["code"], []).append(0 if (x.get("bagsInfo") or {}).get("includedCheckedBags") else t and round(float(t["tierPrice"]["amount"])))
-        print(r, a[:7], len(it or []), {k: (S.median([y for y in v if y is not None] or [0]), min(y for y in v if y is not None) if any(y is not None for y in v) else None, max(y for y in v if y is not None) if any(y is not None for y in v) else None, len(v)) for k, v in c.items()}, flush=True)
-print("Abrufe", N)
+ks = {f"{o}-{d}" for o, d in PP}
+px = {k: {q: e[q] for q in ("k", "u") if q in e} for k, e in st.px.items() if k.split("|")[0] in ks or "u" in e}
+z = base64.b64encode(gzip.compress(json.dumps({"px": px, "bags": st.flags["bags"], "F": F, "sub": sub}, ensure_ascii=False, separators=(",", ":")).encode(), 9)).decode()
+print("DATEN-ANFANG", len(px), len(z))
+for i in range(0, len(z), 4000):
+    print("D:" + z[i:i + 4000])
+print("DATEN-ENDE")

@@ -3,7 +3,7 @@ import argparse, csv, gzip, json, shutil, statistics
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from . import stays, config as C, diary, eurostat, ground, holidays, plan, predict, routes
+from . import stays, config as C, diary, eurostat, ground, holidays, plan, predict, routes, kiwi
 from .store import State, read_runs
 
 AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
@@ -19,7 +19,10 @@ AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
 }
 
 
-def _merged(e):
+KIWI_AFTER = 3        # Tage: erst wenn alle anderen Quellen älter sind, zählt der Kiwi-Preis
+
+
+def _merged(e, now=None, after=KIWI_AFTER):
     """Neueste Quelle je Strecke+Tag – Google (g), Aviasales (a), Google-Kalender über SerpApi (s),
     Browser-Sammler (b) – plus neuere Ryanair-Tagespreise → (flüge, zeitstempel, quelle).
     Kalenderpreise ohne Flugdetails übernehmen Airline/Zeiten aus einer anderen Quelle mit gleichem Preis."""
@@ -42,6 +45,17 @@ def _merged(e):
             p, dep, arr, fn = r[1]
             fl.append([p, "FR", fn or "FR", dep, arr, 0, "Ryanair"])
     ts = max(t for t in (tg, r[0] if r else None) if t) if (tg or r) else None
+    k = e.get("k")
+    if now and k and k[1] and (tg is None or (k[0] > tg and _age_h(tg, now) > after * 24)):
+        p = k[1][0][0]                                         # Lückenfüller Kiwi: eigene Flugdetails (Strecken ab Hannover), sonst vom alten Fund, wenn der Preis passt
+        own = [list(x) for x in k[1]] if k[1][0][1] else None
+        m = min((f for f in fl if f[1] and abs(f[0] - p) <= max(8, 0.1 * p)), key=lambda f: abs(f[0] - p), default=None)
+        fr = [x for x in fl if x[1] == "FR" and r and r[1] and _age_h(r[0], now) <= after * 24]
+        if fr and fr[0][0] <= p + 2:
+            fl, src = fr, "g"
+        else:
+            fl, src = (own or [[p, *(m[1:] if m else ["", "", "", "", 0, ""])]]) + [x for x in fr if x is not m], "k"
+        ts = max(k[0], ts or "")
     fl.sort(key=lambda x: x[0])
     return fl, ts, src
 
@@ -67,29 +81,41 @@ def main():
     sub = routes.load(store)
     hubs = routes.hubs(sub)
     st = State(store)
-    hol = [h for h in holidays.load(store, today) if h["to"] >= today.isoformat()]
-    hdays = predict.holiday_days(hol)
+    hall = holidays.load(store, today)
+    hol = [h for h in hall if h["to"] >= today.isoformat()]
+    hdays = predict.holiday_days(hall)                   # auch vergangene Ferien – sonst lernt das Modell Weihnachten als normale Woche
     direct = [f"{C.HOME}-{C.DEST}", f"{C.DEST}-{C.HOME}"]
     dhist = {r: st.hist.get(r, {}) for r in direct}
     curve = predict.fit(dhist, hdays)
-    # Typischer Preis je Abflugtag (Google) → Prognose-Modell + Test an zurückgehaltenen Tagen
-    typ = {(r, d): v for r, m in st.typ.items() for d, v in m.items() if v}          # gemerkt (auch vergangene Tage)
-    typ.update({tuple(k.split("|")): e["i"][3] for k, e in st.px.items() if e.get("i") and e["i"][3]})
+    # Googles „typischer Preis“ bleibt aus den Modellen draußen: gespeichert ist nur der heutige Stand (Wissen aus der Zukunft für
+    # vergangene Tage), und er bringt nichts (Skill 0,232 mit und ohne)
+    typ = {}
     tab = predict.train(dhist, typ, hdays)
-    bt = predict.backtest(dhist, typ, hdays)
-    lowm = predict.train_low(dhist, typ, hdays)          # „binnen 30 Tagen noch günstiger?“ (Regression)
+    lowm = predict.train_low(dhist, typ, hdays)          # „binnen 14 Tagen noch günstiger?“ (Regression)
     btl = predict.backtest_low(dhist, typ, hdays)         # Rückblick wie im echten Leben (nur damals bekanntes Wissen)
-    up_ok = bool(btl and (btl.get("up_bss") or 0) >= predict.UP_SKILL)
+    bt = predict.backtest(dhist, typ, hdays) if predict.up_ok(btl) else None
+    wroh = predict._wait_rows(dhist, today)
+    wrec = predict.wait_record(dhist, today, roh=wroh)    # Warte-Bilanz: Preis 14 Tage vor Abflug gegenüber früher
+    wwo, wmin = {}, min((d for e, _ in wroh.values() for d in e), default=None)
+
+    def bilanz(r, d0):                                    # je Abflugwoche eigene Bilanz, sobald es dieselbe Jahreszeit schon einmal gab
+        k = d0 - timedelta(days=d0.weekday() - 3) if wmin and (d0 - date.fromisoformat(wmin)).days > 300 else None
+        if k not in wwo:
+            wwo[k] = predict.wait_record(dhist, today, k, wroh) if k else wrec
+        return predict.wait_fuer(wwo[k][r], d0) if r in wwo[k] else None
+    later = predict.wait_later(dhist, today)
     sh = [h for h in holidays.load(store, today) if h.get("reg") == "DE-SH" and h.get("type") == "school"]   # Ferienstrom (Familie: SH)
     lms = predict.lastminute_stats(dhist, today, f"{C.HOME}-{C.DEST}", sh)
 
     # Aktuelle Preise je Strecke und Tag
     cur, names = {}, {}
+    lmp, lm_end = kiwi.lm_pairs(), (today + timedelta(days=C.H_LM)).isoformat()
     for key, e in st.px.items():
         route, day = key.split("|")
         if day <= today.isoformat():
             continue
-        fl, ts, src = _merged(e)
+        lm = tuple(route.split("-")) in lmp and day <= lm_end          # Last Minute: Kiwi schon nach 1 Tag
+        fl, ts, src = _merged(e, None if route in direct else now, 1 if lm else KIWI_AFTER)   # Direktstrecke: Kiwi nur als Vergleich
         if ts is None:
             continue
         for x in fl:
@@ -119,18 +145,18 @@ def main():
                 fc = predict.forecast(tab, predict.feature_key(r, day, today, p, ser, typ, hdays))
                 # nur mit Zeit zum Warten (das Modell ist für > 14 Tage vor Abflug getestet)
                 lf = predict.low_forecast(lowm, r, day, today, p, ser, typ, hdays, dhist[r]) if (d0 - today).days > 14 else None
-                cf = predict.confidence_low(lf, btl) if btl and (btl.get("bss") or 0) > 0.05 else None
+                cf = predict.confidence_low(lf, btl) if predict.low_ok(btl) else None
                 if fc:
                     # „noch günstiger“ kommt jetzt aus dem besseren Modell (kurz vor Abflug keine Aussage)
                     fc["lower"], fc["save"] = (lf["p"], predict.exp_saving(lf, btl)) if lf else (None, None)
-                    if not cf and up_ok:
+                    if not cf and predict.up_ok(btl):
                         cf = predict.confidence(fc, bt)
                         cf = cf if cf and cf["k"] == "up" else None
                     fc["cf"] = cf
                 elif lf:
                     fc = {"deps": 0, "lower": lf["p"], "save": predict.exp_saving(lf, btl), "cf": cf}
                 adv = predict.advise(day, today, p, ser, curve, nb, hdays, gi, fc, lf, btl, lms.get(r),
-                                     predict.flow(r == f"{C.HOME}-{C.DEST}", day, sh))
+                                     predict.flow(r == f"{C.HOME}-{C.DEST}", day, sh), bilanz(r, d0))
                 adv["next"] = _next_step(lad[r], fl)
                 adv["yoy"] = _yoy(dhist[r], d0, today)
             e = st.px.get(f"{r}|{day}") or {}
@@ -138,6 +164,7 @@ def main():
             D[r][day] = [p, age, fl[:6], adv, gi, src, kw + [max((e[k][0] for k in ("k", "kz") if e.get(k)), default=None)]
                          if any(kw) else None]
 
+    lern = _lernstand(store, today, dhist, wrec, btl, [d for e, _ in wroh.values() for d in e])
     dia = diary.load(store)                       # Prognose-Tagebuch: heutigen Rat notieren, fällige Räte prüfen
     diary.note(dia, today, D)
     diary.check(dia, dhist, today)
@@ -146,6 +173,9 @@ def main():
     # Zwischenstopp-Strecken (nur das Nötigste)
     legs = {r: {day: [v[0], v[1], [x[:6] for x in v[2][:4]], v[3]] for day, v in days.items()}   # bis 4 Flüge mit Dauer (Flugsuche)
             for r, days in cur.items() if r not in direct}
+    GR = plan.groups(hubs, sub)
+    SG, need = plan.sam_groups(GR, hubs)
+    papa = _papa(st, sub, legs, need, now, names)         # Papa-Reiter: Strecken nur ab/nach Hannover wandern in eine eigene Datei
 
     # Preisverlauf je Abflugmonat (wird bei Bedarf nachgeladen)
     for r in direct:
@@ -158,7 +188,7 @@ def main():
 
     ins = _insights(D, legs, hubs, hol, today)
     runs = read_runs(store, 40)
-    GR, sdone = plan.groups(hubs, sub), st.flags.get("serp", {}).get("done", {})
+    sdone = st.flags.get("serp", {}).get("done", {})
     last_px = {}
     for e in st.px.values():                                  # letzte neue Daten je Quelle
         for k in ("g", "s", "b", "a", "r", "k"):
@@ -166,20 +196,20 @@ def main():
                 last_px[k] = x[0]
     core = {
         "generated": now.strftime("%Y-%m-%dT%H:%MZ"), "today": today.isoformat(),
-        "home": C.HOME, "alt": C.ALT_HOME, "dest": C.DEST, "nights": C.NIGHTS,
+        "home": C.HOME, "alt": C.ALT_HOME, "car": C.CAR, "dest": C.DEST, "nights": C.NIGHTS,
         "horizon": {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT},
         "airports": {k: v for k, v in sub["ap"].items()}, "airlines": names, "hubs": hubs, "holidays": hol,
         "direct": D, "insights": ins, "health": {**_health(runs, D, legs, now), "stays": _stays_health(store), "sdiag": _sdiag(store, now),
                                                  "source": _source(store, read_runs(store, 600)),
-                                                 "fresh": plan.freshness(GR, st.px, today, now, sdone), "last_px": last_px,
+                                                 "fresh": plan.freshness(GR, st.px, today, now, sdone, st.flags.get("kiwi_legs", {}).get("done")), "last_px": last_px,
                                                  "runs24": sum(1 for r in read_runs(store, 60)
                                                                if r.get("ts", "") >= (now - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%MZ")),
                                                  "gok": next((r["ts"] for r in reversed(read_runs(store, 600)) if r.get("found")), None)},
         "ground": [list(x) for x in ground.LINKS],
         "lm": {"aps": C.LM, "kiel": C.KIEL, "h": C.H_LM},
         "model": {"backtest": bt, "cases": (tab.get(()) or [0])[0], "h": predict.H,
-                  "low": {**(btl or {}), "n_train": (lowm or {}).get("n"), "deps": (lowm or {}).get("deps"),
-                          "base_train": (lowm or {}).get("base"), "p_wait": predict.P_WAIT, "p_buy": predict.P_BUY, "up_ok": up_ok},
+                  "wait": wrec, "later": later, "learn": lern, "reicht": predict.REICHT, "low": {**(btl or {}), "n_train": (lowm or {}).get("n"), "deps": (lowm or {}).get("deps"),
+                          "base_train": (lowm or {}).get("base"), "p_wait": predict.P_WAIT, "p_buy": predict.P_BUY, "up_ok": predict.up_ok(btl)},
                   "diary": diary.summary(dia),
                   "lm": lms, "flow": predict.flow_tips(D, f"{C.HOME}-{C.DEST}", f"{C.DEST}-{C.HOME}", sh, today),
                   "ladder": {r: {al: sorted(int(k) for k, n in v.items() if n >= 2)
@@ -194,8 +224,8 @@ def main():
     }
     (out / "data" / "core.json").write_text(json.dumps(core, ensure_ascii=False, separators=(",", ":")))
     (out / "data" / "legs.json").write_text(json.dumps(legs, separators=(",", ":")))
+    (out / "data" / "papa.json").write_text(json.dumps(papa, ensure_ascii=False, separators=(",", ":")))
     # Auftragsliste für den Browser-Sammler (lädt Google-Suchseiten ohne Tab, Zwischenstopps zuerst)
-    SG, need = plan.sam_groups(GR, hubs)
     sj = plan.sam_jobs(SG, st.px, today, now, sdone, need)
     (out / "data" / "sammler_jobs.json").write_text(json.dumps({"v": 1, "at": now.strftime("%Y-%m-%dT%H:%MZ"), "jobs": sj},
                                                                separators=(",", ":")))
@@ -212,6 +242,23 @@ def main():
     page.write_text(page.read_text().replace("__BUILD__", now.strftime("%Y-%m-%dT%H:%MZ")))
     print(f"[build] direkt: {sum(len(v) for v in D.values())} Tage, Strecken: {len(legs)}, "
           f"Lernpaare: {curve['pairs']}, Lernstand: {curve['learn']}")
+
+
+def _papa(st, sub, legs, need, now, names):
+    """Daten nur für den Papa-Reiter. Entfernt aus `legs`, was kein anderer Reiter kennt (sonst kämen dort Flüge ab Hannover dazu).
+    hubs: Städte mit Flügen ab/nach Hannover · legs: diese Strecken · bag: Kofferpreis je Strecke und Airline [€, kg]
+    umst: einmal umsteigen je Strecke und Tag [Preis mit 1 Koffer, davon Koffer, über, Airlines, ab, an, getrennte Tickets, Alter in Std.]"""
+    P = routes.papa(sub)
+    only = {f"{o}-{d}" for o, d in routes.papa_pairs(P) - need}
+    u = {}
+    for key, e in st.px.items():
+        if (x := e.get("u")) and x[1]:
+            r, day = key.split("|")
+            u.setdefault(r, {})[day] = [*x[1], _age_h(x[0], now)]
+            for al in x[1][3].split("+"):
+                names.setdefault(al, AL.get(al) or al)
+    return {"hubs": P, "legs": {r: legs.pop(r) for r in sorted(only) if r in legs},
+            "bag": {r: b["a"] for r, b in sorted(st.flags.get("bags", {}).items()) if b.get("a")}, "umst": u}
 
 
 def _stays(store, today):
@@ -285,6 +332,25 @@ def _source(store, runs):
             break
         since = ts
     return {"outage_since": since, "last_ok": next((ts for ts, bad in reversed(seq) if not bad), None)}
+
+
+def _lernstand(store, today, hist, wrec, btl, deps):
+    """Lerntagebuch: ein Eintrag je Tag (Preise, ausgewertete Abflugtage, was belegt ist) → Stand heute und vor 7 Tagen für die Seite."""
+    p = Path(store) / "meta" / "learn.json"
+    try:
+        J = json.loads(p.read_text())
+    except (OSError, ValueError):
+        J = {}
+    k = today.strftime("%Y%m%d")
+    J[today.isoformat()] = {"obs": sum(len(o) for m in hist.values() for o in m.values()),
+                            "neu": sum(k in o for m in hist.values() for o in m.values()),
+                            "deps": len(deps), "wk": len({date.fromisoformat(d).isocalendar()[:2] for d in deps}), "bss": (btl or {}).get("bss"),
+                            "ok": {r: [f"{b['lo']}–{b['hi']}" for b in w["bins"] if b["ok"]] for r, w in wrec.items()}}
+    J = dict(sorted(J.items())[-800:])
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(J, ensure_ascii=False, separators=(",", ":")))
+    alt = [d for d in J if d <= (today - timedelta(days=7)).isoformat()]
+    return {"now": J[today.isoformat()], "week": J[alt[-1]] if alt else None, "since": min(J)}
 
 
 def _sdiag(store, now):

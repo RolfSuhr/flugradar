@@ -3,24 +3,34 @@
 - je Richtung Hamburg ⇄ Gran Canaria: günstigster Nonstop-Preis (k) und günstigste Verbindung mit Umsteigen (kz)
 - ohne „Versteckte-Stadt“- und Wegwerf-Tickets; ein Abruf = 31 Tage; alle 12 Std. neu
 - Kiwi-Preise sind Verkaufspreise des Reisebüros (meist ein paar Euro über dem Airline-Preis) → nur Vergleich, nie Hauptpreis
+- Teilstrecken der Zwischenstopps (legs): nonstop, als Lückenfüller, wo andere Quellen fehlen oder älter als 3 Tage sind
+  (Test 30.12.: 30 Strecken, 419 Tage gegen frische Google-Preise: Median +4 €, 85 % in ±10 %, 93 % in ±20 %, kein Tag fehlte)
+- Papa-Reiter (getestet 31.12.): Strecken ab/nach Hannover mit Fluggesellschaft und Zeiten, Preis und Gewicht eines Aufgabekoffers
+  je Strecke und Fluggesellschaft, Verbindungen mit einmal Umsteigen samt Koffer (`_offers`)
 - 403/429: Lauf beenden, 6 Std. Pause – keine Umgehung"""
-import json, time, urllib.error, urllib.request
+import json, statistics, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 from . import config as C
 
-URL = "https://api.skypicker.com/umbrella/v2/graphql?featureName=useQuickNavPricesQuery"
+URL = "https://api.skypicker.com/umbrella/v2/graphql?featureName="
 UA = "flugradar/1.0 (+https://rolfsuhr.github.io/flugradar/)"
 EVERY_H, PAUSE_H, WIN = 12, 6, 31
 Q = ("query useQuickNavPricesQuery($search: SearchPriceGraphInput $filter: ItinerariesFilterInput $options: ItinerariesOptionsInput) "
      "{ itineraryPriceGraph(search: $search, filter: $filter, options: $options) { __typename ... on ItineraryPriceGraph "
      "{ prices { date price { roundedAmount } } } ... on AppError { error: message } } }")
+QO = ("query SearchOneWayItinerariesQuery($search: SearchOnewayInput $filter: ItinerariesFilterInput $options: ItinerariesOptionsInput) "
+      "{ onewayItineraries(search: $search, filter: $filter, options: $options) { __typename ... on AppError { error: message } ... on Itineraries "
+      "{ itineraries { __typename ... on ItineraryOneWay { price { amount } travelHack { isVirtualInterlining } bagsInfo { includedCheckedBags "
+      "hasNoCheckedBaggage checkedBagTiers { tierPrice { amount } bags { weight { value } } } } sector { sectorSegments { segment "
+      "{ source { localTime station { code } } destination { localTime station { code } } carrier { code name } code } } } } } } } }")
+CAP = 50              # mehr Angebote gibt eine Suche nicht her (günstigste zuerst)
 
 
 class Stop(Exception):
     pass
 
 
-def _vars(o, d, a, b, direct):
+def _vars(o, d, a, b, direct, bag=0):
     f = {"allowChangeInboundDestination": True, "allowChangeInboundSource": True, "allowDifferentStationConnection": True,
          "enableSelfTransfer": True, "enableThrowAwayTicketing": False, "enableTrueHiddenCity": False,
          "transportTypes": ["FLIGHT"], "contentProviders": ["KIWI"], "flightsApiLimit": 25}
@@ -28,7 +38,7 @@ def _vars(o, d, a, b, direct):
         f["maxStopsCount"] = 0
     return {"search": {"itinerary": {"source": {"ids": [f"Station:airport:{o}"]}, "destination": {"ids": [f"Station:airport:{d}"]},
                                      "outboundDepartureDate": {"start": f"{a}T00:00:00", "end": f"{b}T23:59:59"}},
-                       "passengers": {"adults": 1, "children": 0, "infants": 0, "adultsHoldBags": [0], "adultsHandBags": [0],
+                       "passengers": {"adults": 1, "children": 0, "infants": 0, "adultsHoldBags": [bag], "adultsHandBags": [0],
                                       "childrenHoldBags": [], "childrenHandBags": []},
                        "cabinClass": {"cabinClass": "ECONOMY", "applyMixedClasses": False}},
             "filter": f,
@@ -36,10 +46,9 @@ def _vars(o, d, a, b, direct):
                         "partner": "skypicker", "partnerMarket": "de", "affilID": "skypicker", "storeSearch": False}}
 
 
-def _graph(o, d, a, b, direct):
-    """→ {tag: preis} (Tage ohne Angebot fehlen)."""
-    body = json.dumps({"query": Q, "variables": _vars(o, d, a, b, direct)}).encode()
-    req = urllib.request.Request(URL, data=body, headers={"content-type": "application/json", "user-agent": UA})
+def _post(feature, query, var, root, typ):
+    req = urllib.request.Request(URL + feature, data=json.dumps({"query": query, "variables": var}).encode(),
+                                 headers={"content-type": "application/json", "user-agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=40) as r:
             j = json.loads(r.read())
@@ -47,11 +56,89 @@ def _graph(o, d, a, b, direct):
         if e.code in (403, 429):
             raise Stop(f"HTTP {e.code}")
         raise
-    g = (j.get("data") or {}).get("itineraryPriceGraph") or {}
-    if g.get("__typename") != "ItineraryPriceGraph":
+    g = (j.get("data") or {}).get(root) or {}
+    if g.get("__typename") != typ:
         raise RuntimeError(str(g.get("error") or j.get("errors") or g)[:160])
+    return g
+
+
+def _graph(o, d, a, b, direct):
+    """→ {tag: preis} (Tage ohne Angebot fehlen)."""
+    g = _post("useQuickNavPricesQuery", Q, _vars(o, d, a, b, direct), "itineraryPriceGraph", "ItineraryPriceGraph")
     return {p["date"][:10]: float(p["price"]["roundedAmount"]) for p in g.get("prices") or []
             if (p.get("price") or {}).get("roundedAmount")}
+
+
+def _offers(o, d, a, b, stops=0, bag=0):
+    """Einzelne Angebote, günstigste zuerst → [{p, seg: [(airline, name, nummer, von, nach, ab, an)], fee, kg, sep}].
+    p = 1 Person mit `bag` Koffern; fee/kg = erster Aufgabekoffer (0 = im Preis, None = keiner möglich); sep = getrennte Tickets."""
+    v = _vars(o, d, a, b, stops == 0, bag)
+    v["filter"].update(limit=CAP, flightsApiLimit=CAP, maxStopsCount=stops)
+    g = _post("SearchOneWayItinerariesQuery", QO, v, "onewayItineraries", "Itineraries")
+    res = []
+    for x in g.get("itineraries") or []:
+        seg = [((s.get("carrier") or {}).get("code") or "", (s.get("carrier") or {}).get("name") or "", str(s.get("code") or ""),
+                s["source"]["station"]["code"], s["destination"]["station"]["code"], s["source"]["localTime"][:16], s["destination"]["localTime"][:16])
+               for s in (y["segment"] for y in x["sector"]["sectorSegments"])]
+        B = x.get("bagsInfo") or {}
+        t, inc = (B.get("checkedBagTiers") or [None])[0], B.get("includedCheckedBags") or 0
+        kg = next((int(w) for y in (t or {}).get("bags") or [] if (w := (y.get("weight") or {}).get("value"))), None)
+        fee = None if B.get("hasNoCheckedBaggage") else 0.0 if inc and not (bag and t) else float(t["tierPrice"]["amount"]) if t else None
+        res.append({"p": float(x["price"]["amount"]), "seg": seg, "fee": fee, "kg": kg, "sep": bool((x.get("travelHack") or {}).get("isVirtualInterlining"))})
+    return res
+
+
+def _month(o, d, a, b):
+    """Papa-Strecken: Preis je Tag samt Flügen (Airline, Zeiten) und Kofferpreis. Passen nicht alle Flüge in eine Suche, ergänzt der Kalender
+    die fehlenden Tage → ({tag: preis}, {tag: flüge}, angebote, abrufe)."""
+    L, fl = _offers(o, d, a, b), {}
+    for x in L:
+        s = x["seg"][0]
+        fl.setdefault(s[5][:10], []).append([round(x["p"]), s[0], f"{s[0]}{s[2]}", s[5][11:], s[6][11:], 0, s[1]])
+    for v in fl.values():
+        v.sort(key=lambda f: f[0])
+        del v[3:]
+    got, n = {k: float(v[0][0]) for k, v in fl.items()}, 1
+    if len(L) >= CAP:
+        time.sleep(1.0)
+        got, n = {**_graph(o, d, a, b, True), **got}, 2
+    return got, fl, L, n
+
+
+def _bag(L):
+    """Kofferpreis je Fluggesellschaft → {airline: [€, kg]}; „“ = üblicher Preis beim jeweils günstigsten Flug des Tages (Airline unbekannt)."""
+    A, best = {}, {}
+    for x in L:
+        s = x["seg"][0]
+        A.setdefault(s[0], []).append((x["fee"], x["kg"]))
+        if s[5][:10] not in best or x["p"] < best[s[5][:10]][0]:
+            best[s[5][:10]] = (x["p"], x["fee"], x["kg"])
+    A[""] = [(f, k) for _, f, k in best.values()]
+    res = {}
+    for al, v in A.items():
+        f = [x for x in v if x[0] is not None]
+        if f:
+            m = statistics.median_low([x[0] for x in f])
+            res[al] = [round(m), next(k for x, k in f if x == m)]
+        elif v:
+            res[al] = None                                           # Aufgabekoffer geht bei dieser Airline nicht
+    return res
+
+
+def _umstieg(L):
+    """Beste Verbindung je Tag mit genau einem Umstieg und Ankunft am selben Tag (bis 1:30 Uhr nachts), 1 Person mit 1 Koffer
+    → {tag: [preis mit koffer, davon koffer, über, airlines, ab, an, getrennte tickets]}."""
+    res = {}
+    for x in L:
+        if len(x["seg"]) != 2 or x["fee"] is None:
+            continue
+        a, z = x["seg"][0], x["seg"][1]
+        day, end = a[5][:10], z[6]
+        if end[:10] != day and not (end[11:] <= "01:30" and (datetime.fromisoformat(end[:10]) - datetime.fromisoformat(day)).days == 1):
+            continue
+        if day not in res or x["p"] < res[day][0]:
+            res[day] = [round(x["p"]), round(x["fee"]), a[4], a[0] if a[0] == z[0] else f"{a[0]}+{z[0]}", a[5][11:], end[11:], int(x["sep"])]
+    return res
 
 
 def run(st, rows, ts, today, stats):
@@ -85,6 +172,9 @@ def run(st, rows, ts, today, stats):
                         st.px.setdefault(f"{o}-{d}|{day}", {})[key] = [ts, [[p, "", "", "", "", 0, "Kiwi"]]]
                         rows.append({"ts": ts, "src": key, "o": o, "d": d, "day": day, "min": p, "al": "", "n": 1})
                         s["days"] += 1
+                    if direct:                                     # geprüft, aber kein Direktflug: festhalten (sonst nicht von „nicht abgefragt“ zu trennen)
+                        rows += [{"ts": ts, "src": key, "o": o, "d": d, "day": x, "min": "", "al": "", "n": 0}
+                                 for k in range((b - a).days + 1) if (x := (a + timedelta(days=k)).isoformat()) not in got]
                     a = b + timedelta(days=1)
                     time.sleep(1.0)                                    # schonend: höchstens 1 Abruf pro Sekunde
         F.pop("stop", None)
@@ -92,3 +182,119 @@ def run(st, rows, ts, today, stats):
         s["stopped"] = F["stop"] = str(e)
     F["at"] = now.strftime("%Y-%m-%dT%H:%MZ")
     stats["kiwi"] = s
+
+
+LEG_IV = (2, 3, 7, 7, 7, 7)      # Abstand in Tagen je 31-Tage-Fenster (nah öfter)
+LEG_RUN, LEG_DAY = 500, 2400     # Obergrenze je Lauf (~12 Min.) und je Tag (nur beim ersten Füllen nötig, danach ~510/Tag)
+
+
+def lm_pairs():
+    """Last Minute ab anderen Flughäfen: täglich das nächste 31-Tage-Fenster (2 Abrufe je Flughafen)."""
+    return {p for a in C.LM if a != C.HOME for p in ((C.DEST, a), (a, C.DEST))}
+
+
+BAG_IV, UMST_WIN, UMST_IV = 21, 10, (2, 4)    # Kofferpreise alle 21 Tage; Umsteigen: 10-Tage-Fenster, nah alle 2, sonst alle 4 Tage
+
+
+def legs(st, need, rows, ts, today, stats, P=()):
+    """Nonstop-Preise der Zwischenstopp-Teilstrecken und Last Minute; erst nie geholte/nahe Fenster. F.done[strecke][monatsfenster] = Zeitpunkt.
+    P = Strecken des Papa-Reiters ab/nach Hannover (mit Flugdetails); dazu Kofferpreise aller Strecken (b) und Verbindungen mit einmal Umsteigen (u)."""
+    F = st.flags.setdefault("kiwi_legs", {})
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    age = lambda t: (now - datetime.strptime(t, "%Y-%m-%dT%H:%MZ")).total_seconds()
+    if F.get("stop") and age(F["at"]) < PAUSE_H * 3600:
+        stats["kiwi_legs"] = {"skip": f"Pause nach {F['stop']}"}
+        return
+    if (F.get("used") or {}).get("day") != today.isoformat():
+        F["used"] = {"day": today.isoformat(), "n": 0}
+    done, H = F.setdefault("done", {}), max(C.H_RET, C.H_OUT, C.H_HOP)
+    bad, bags, umst, pdone = F.setdefault("bad", {}), st.flags.setdefault("bags", {}), F.setdefault("umst", {}), F.setdefault("pdone", {})
+    todo, need, LM, P = [], set(need), lm_pairs(), set(P)
+    for k in [k for k, t in bad.items() if age(t) > 3 * 86400]:       # nach einem Fehler 3 Tage Ruhe für dieses Fenster
+        del bad[k]
+    for o, d in sorted(need | LM | P):
+        if {o, d} == {C.HOME, C.DEST}:
+            continue
+        for i, lo in enumerate(range(1, H + 1, WIN)):
+            lm = i == 0 and (o, d) in LM
+            if (o, d) not in need and (o, d) not in P and not lm:
+                break
+            t = ((pdone if (o, d) in P else done).get(f"{o}-{d}") or {}).get(str(i))
+            od = age(t) / 86400 / (0.9 if lm else LEG_IV[min(i, 5)]) if t else 99
+            if od >= 1:
+                todo.append((0 if i < 2 else 1, -od, i, "k", o, d, lo, min(lo + WIN - 1, H)))
+    if P:
+        ends, home = {C.HOME, C.DEST, *C.ALT_HOME}, {(C.HOME, C.DEST), (C.DEST, C.HOME)}
+        for o, d in sorted({p for p in need - P if ends & set(p)} | home):          # Kofferpreis: eine Stichprobe (Tage 14–44) je Strecke
+            t = (bags.get(f"{o}-{d}") or {}).get("t")
+            if (od := age(t) / 86400 / BAG_IV if t else 99) >= 1:
+                todo.append((1, -od, 9, "b", o, d, 14, 44))
+        for o, d in sorted(p for a in (C.HOME, C.CAR, *C.ALT_HOME) for p in ((a, C.DEST), (C.DEST, a))):
+            for i, lo in enumerate(range(1, H + 1, UMST_WIN)):
+                t = (umst.get(f"{o}-{d}") or {}).get(str(i))
+                if (od := age(t) / 86400 / UMST_IV[lo > 60] if t else 99) >= 1:
+                    todo.append((0 if lo <= 60 else 1, -od, i, "u", o, d, lo, min(lo + UMST_WIN - 1, H)))
+    todo = sorted(x for x in todo if f"{x[3]}{x[2]}{x[4]}-{x[5]}" not in bad)
+    s = {"calls": 0, "days": 0, "err": 0, "todo": len(todo), "stopped": ""}
+    fin, iso = 0, lambda k: (today + timedelta(days=k)).isoformat()
+    try:
+        for _, _, i, art, o, d, lo, hi in todo:
+            if s["calls"] >= LEG_RUN or F["used"]["n"] >= LEG_DAY:
+                break
+            r, n, fl, L = f"{o}-{d}", 1, {}, None
+            try:
+                if art == "u":
+                    L = _offers(o, d, iso(lo), iso(hi), stops=1, bag=1)
+                elif art == "b":
+                    L = _offers(o, d, iso(lo), iso(hi))
+                elif (o, d) in P:
+                    got, fl, L, n = _month(o, d, iso(lo), iso(hi))
+                else:
+                    got = _graph(o, d, iso(lo), iso(hi), True)
+            except Stop:
+                raise
+            except Exception as e:
+                s["err"] += 1
+                bad[f"{art}{i}{r}"] = ts
+                print(f"[kiwi] {r}: {type(e).__name__}: {str(e)[:120]}")
+                if s["err"] >= 5:
+                    raise Stop(type(e).__name__)
+                continue
+            finally:
+                F["used"]["n"] += n
+                time.sleep(1.0)
+            s["calls"] += n
+            s[art] = s.get(art, 0) + 1
+            fin += 1
+            if art == "u":
+                umst.setdefault(r, {})[str(i)] = ts
+                best = _umstieg(L)
+                for day in map(iso, range(lo, hi + 1)):
+                    if day in best:
+                        st.px.setdefault(f"{r}|{day}", {})["u"] = [ts, best[day]]
+                    elif f"{r}|{day}" in st.px:
+                        st.px[f"{r}|{day}"].pop("u", None)
+                continue
+            if L is not None:                                    # Kofferpreise merken (Hannover-Strecken bei jedem Fenster, sonst per Stichprobe)
+                bags[r] = {"t": ts, "a": {**(bags.get(r) or {}).get("a", {}), **_bag(L)}}
+                if art == "b":
+                    continue
+            done.setdefault(r, {})[str(i)] = ts
+            if (o, d) in P:
+                pdone.setdefault(r, {})[str(i)] = ts
+            for k in range(lo, hi + 1):
+                day = (today + timedelta(days=k)).isoformat()
+                key = f"{o}-{d}|{day}"
+                if i == 0 and (o, d) in LM:                      # lückenlose Reihe für ein späteres Last-Minute-Modell (leer = kein Angebot)
+                    rows.append({"ts": ts, "src": "k", "o": o, "d": d, "day": day, "min": got.get(day, ""), "al": "", "n": int(day in got)})
+                if day in got:
+                    st.px.setdefault(key, {})["k"] = [ts, fl.get(day) or [[got[day], "", "", "", "", 0, ""]]]
+                    s["days"] += 1
+                elif key in st.px:
+                    st.px[key].pop("k", None)                    # Angebot weg
+        F.pop("stop", None)
+    except Stop as e:
+        s["stopped"] = F["stop"] = str(e)
+    F["at"] = now.strftime("%Y-%m-%dT%H:%MZ")
+    s["left"] = len(todo) - fin - s["err"]                       # Rest → radar.yml stößt den nächsten Lauf an
+    stats["kiwi_legs"] = s

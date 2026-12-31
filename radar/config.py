@@ -2,6 +2,7 @@
 
 HOME = "HAM"              # Heimatflughafen für Direktflüge
 ALT_HOME = ["LBC"]        # Lübeck: zusätzlich als Start/Ziel bei Zwischenstopp-Reisen
+CAR = "HAJ"               # Papa-Reiter: Am Flughafen Hannover steht das Auto → Hin- und Rückflug beide dort (Hamburg/Lübeck: Abholung)
 DEST = "LPA"              # Gran Canaria
 TZ = "Europe/Berlin"
 CUR, LANG, GL = "EUR", "de", "DE"

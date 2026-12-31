@@ -196,7 +196,7 @@ def run(store, inbox, st, pairs, rows, today, stats):
                     st.put_google(ts, o, d, day, [{"p": y[0], "al": y[1], "fn": y[2], "dep": y[3], "arr": y[4],
                                                    "dur": y[5], "an": y[6]} for y in fl])
                     rows.append({"ts": ts, "src": "g", "o": o, "d": d, "day": day, "min": fl[0][0] if fl else "",
-                                 "al": fl[0][1] if fl else "", "n": len(fl)})
+                                 "al": fl[0][1] if fl else "", "n": len(fl), "p2": fl[1][0] if len(fl) > 1 else "", "dep": fl[0][3] if fl else ""})
                     if (o, d) in direct:
                         if fl:
                             st.add_hist(f"{o}-{d}", day, od, fl[0][0])
