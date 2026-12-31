@@ -14,7 +14,7 @@ Beobachtet dauerhaft die Flugpreise Hamburg ⇄ Gran Canaria (nonstop) und Rück
 - **Last Minute · Restplätze:** einfache Flüge der nächsten 7–21 Tage zwischen Gran Canaria und Hamburg, Hannover, Berlin, Düsseldorf, Kopenhagen und Billund, inklusive Weiterfahrt nach Kiel (Richtwert, optional mit Deutschlandticket), Ferienflieger markiert. Nahe Tage werden bei jedem Lauf geprüft. Dazu Links zu den Nur-Flug-Angeboten der Veranstalter (TUIfly, Condor, Corendon, schauinsland, alltours, 5vorFlug …), für die es keine offene Schnittstelle gibt.
 - **Unterkünfte:** Hostels (nur eigenes Bad, höchstens 6 Personen im Zimmer – aus den Zimmernamen geprüft), Hotels (Doppelzimmer) und Ferienwohnungen/Privatzimmer mit eigenem Bad je Stadt und Termin, Städtevergleich, günstigste Anreisetage, Links zu Google Hotels, Booking.com und einer fertig gefilterten Airbnb-Suche.
 - **Zwischenstopps:** Alle Städte mit Nonstop-Flügen von Gran Canaria und nach Hamburg/Lübeck im Vergleich, filterbar nach Region – auch **Stopp-Bereiche mit Zug/Fähre** (z. B. Sevilla → Zug → Málaga, Fähre nach Teneriffa, Zug von Kopenhagen/Frankfurt/Berlin nach Hamburg; Richtwerte in `radar/ground.py`).
-- **Papa-Zwischenstopp** (`#papa`): Gesamtpreis für alle Personen samt Koffern. Entweder steht das Auto in Hannover (dann Hin- und Rückflug beide dort) oder Abholung in Hamburg/Lübeck (beliebig gemischt). Im Vergleich: direkt, einmal umsteigen am selben Tag, Stopp von 1–5 Nächten in einer Stadt.
+- **Papa-Zwischenstopp** (`#papa`): Gesamtpreis für alle Personen samt Koffern. Entweder steht das Auto in Hannover (dann Hin- und Rückflug beide dort) oder Abholung in Hamburg/Lübeck (beliebig gemischt). Im Vergleich: direkt, einmal umsteigen am selben Tag, Stopp von 0–7 Nächten in einer Stadt.
 - **Vorjahre:** Passagierzahlen Hamburg → Gran Canaria je Monat (Eurostat); ab Dezember 2027 automatischer Vorjahresvergleich der Preise aus dem eigenen Archiv.
 
 ## Wie es funktioniert
@@ -163,11 +163,12 @@ GitHub-Suche: Die verbreiteten Projekte holen Google-Daten (fast-flights, Google
 
 ### Papa-Zwischenstopp: Hannover, Koffer, Umsteigen (31.12.2026)
 
+- **Frei wählbar:** 1–9 Personen, 0–9 Koffer (unabhängig davon), 0–7 Nächte am Stopp. 0 Nächte = am selben Tag weiter, nur mit bekannten Uhrzeiten und mindestens 2½ Std. zum Umsteigen (5 bei Flughafenwechsel).
 - **Flughafen mit Auto:** `CAR = "HAJ"` in `radar/config.py`. `routes.papa()` sucht die Städte mit Flügen ab und nach Hannover (29 Städte, 136 Teilstrecken, 67 davon neu). Diese neuen Strecken stehen nur in `data/papa.json`; die anderen Reiter rechnen mit genau denselben Preisen wie vorher.
-- **Daten:** alles über Kiwi in derselben Warteschlange wie bisher (`kiwi.legs`), nachgestellt im Mittel rund 650 statt 520 Abrufe am Tag, erstes Füllen in 3 Läufen. Je Hannover-Strecke und 31 Tage eine Suche mit Fluggesellschaft, Zeiten und Kofferpreis; ab 50 Angeboten ergänzt der Preiskalender die fehlenden Tage (geprüft: 284 von 284 Tagen vollständig). Für alle anderen Strecken alle 21 Tage eine Stichprobe nur für den Kofferpreis.
-- **Koffer:** Preis je Strecke und Fluggesellschaft, erster Koffer pro Person. Gegenprobe an 1.335 Flugtagen auf 30 Strecken gegen Kiwis eigenen Preis mit Koffer: 79 % auf ±3 € genau, 95 % auf ±10 €, mittlerer Fehler 2,20 €. Achtung: Vueling, easyJet und einige andere verkaufen dort nur bis 15 kg, die Seite schreibt das fett dazu. Die Airline selbst kann davon abweichen.
+- **Daten:** alles über Kiwi in derselben Warteschlange wie bisher (`kiwi.legs`), nachgestellt im Mittel rund 650 statt 520 Abrufe am Tag. Alle Strecken von/nach Hannover, Hamburg, Lübeck und Gran Canaria kommen als Suche mit Fluggesellschaft, Zeiten und Kofferpreis (31 Tage je Abruf); ab 50 Angeboten ergänzt der Preiskalender die fehlenden Tage (geprüft: 284 von 284 Tagen vollständig). Nur die Strecken zu Zweitzielen (Mallorca) bleiben reine Kalender.
+- **Koffer:** Preis je Strecke und Fluggesellschaft. Gegenprobe an 1.335 Flugtagen auf 30 Strecken gegen Kiwis eigenen Preis mit Koffer: 79 % auf ±3 € genau, 95 % auf ±10 €, mittlerer Fehler 2,20 €. Mehr Koffer als Personen: Preis des zweiten Koffers, wo Kiwi ihn verkauft, sonst geschätzt (doppelt, mindestens 60 €) und so beschriftet. Vueling, easyJet und einige andere verkaufen dort nur bis 15 kg, die Seite schreibt das fett dazu. Die Airline selbst kann davon abweichen.
 - **Einmal umsteigen:** genau ein Umstieg, Ankunft am selben Tag (bis 1:30 Uhr nachts), 10-Tage-Fenster, nah alle 2, sonst alle 4 Tage neu.
-- **Rechnung geprüft:** 343 Preise in 6 Einstellungen mit eigener Logik aus den Rohdaten nachgerechnet, keine Abweichung.
+- **Rechnung geprüft:** 407 Preise in 6 Einstellungen (1–9 Personen, 0–9 Koffer, 0–7 Nächte) mit eigener Logik aus den Rohdaten nachgerechnet, keine Abweichung.
 
 ### Kiwi.com als unabhängige Vergleichsquelle (30.12.2026)
 

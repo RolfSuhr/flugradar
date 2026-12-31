@@ -70,8 +70,9 @@ def _graph(o, d, a, b, direct):
 
 
 def _offers(o, d, a, b, stops=0, bag=0):
-    """Einzelne Angebote, günstigste zuerst → [{p, seg: [(airline, name, nummer, von, nach, ab, an)], fee, kg, sep}].
-    p = 1 Person mit `bag` Koffern; fee/kg = erster Aufgabekoffer (0 = im Preis, None = keiner möglich); sep = getrennte Tickets."""
+    """Einzelne Angebote, günstigste zuerst → [{p, seg: [(airline, name, nummer, von, nach, ab, an)], fee, kg, fee2, sep}].
+    p = 1 Person mit `bag` Koffern; fee/kg = erster Aufgabekoffer (0 = im Preis, None = keiner möglich); fee2 = Aufpreis für einen zweiten
+    derselben Person (None = Kiwi verkauft keinen); sep = getrennte Tickets."""
     v = _vars(o, d, a, b, stops == 0, bag)
     v["filter"].update(limit=CAP, flightsApiLimit=CAP, maxStopsCount=stops)
     g = _post("SearchOneWayItinerariesQuery", QO, v, "onewayItineraries", "Itineraries")
@@ -81,15 +82,17 @@ def _offers(o, d, a, b, stops=0, bag=0):
                 s["source"]["station"]["code"], s["destination"]["station"]["code"], s["source"]["localTime"][:16], s["destination"]["localTime"][:16])
                for s in (y["segment"] for y in x["sector"]["sectorSegments"])]
         B = x.get("bagsInfo") or {}
-        t, inc = (B.get("checkedBagTiers") or [None])[0], B.get("includedCheckedBags") or 0
+        T, inc = B.get("checkedBagTiers") or [], B.get("includedCheckedBags") or 0
+        t = T[0] if T else None
         kg = next((int(w) for y in (t or {}).get("bags") or [] if (w := (y.get("weight") or {}).get("value"))), None)
         fee = None if B.get("hasNoCheckedBaggage") else 0.0 if inc and not (bag and t) else float(t["tierPrice"]["amount"]) if t else None
-        res.append({"p": float(x["price"]["amount"]), "seg": seg, "fee": fee, "kg": kg, "sep": bool((x.get("travelHack") or {}).get("isVirtualInterlining"))})
+        fee2 = float(T[1]["tierPrice"]["amount"]) - float(t["tierPrice"]["amount"]) if len(T) > 1 else None      # Stufen = Preis für 1, 2 … Koffer
+        res.append({"p": float(x["price"]["amount"]), "seg": seg, "fee": fee, "kg": kg, "fee2": fee2, "sep": bool((x.get("travelHack") or {}).get("isVirtualInterlining"))})
     return res
 
 
 def _month(o, d, a, b):
-    """Papa-Strecken: Preis je Tag samt Flügen (Airline, Zeiten) und Kofferpreis. Passen nicht alle Flüge in eine Suche, ergänzt der Kalender
+    """Preis je Tag samt Flügen (Airline, Zeiten) und Kofferpreis. Passen nicht alle Flüge in eine Suche, ergänzt der Kalender
     die fehlenden Tage → ({tag: preis}, {tag: flüge}, angebote, abrufe)."""
     L, fl = _offers(o, d, a, b), {}
     for x in L:
@@ -106,20 +109,20 @@ def _month(o, d, a, b):
 
 
 def _bag(L):
-    """Kofferpreis je Fluggesellschaft → {airline: [€, kg]}; „“ = üblicher Preis beim jeweils günstigsten Flug des Tages (Airline unbekannt)."""
+    """Kofferpreis je Fluggesellschaft → {airline: [€, kg, € zweiter Koffer oder None]}; „“ = üblich beim günstigsten Flug des Tages (Airline unbekannt)."""
     A, best = {}, {}
     for x in L:
         s = x["seg"][0]
-        A.setdefault(s[0], []).append((x["fee"], x["kg"]))
+        A.setdefault(s[0], []).append((x["fee"], x["kg"], x["fee2"]))
         if s[5][:10] not in best or x["p"] < best[s[5][:10]][0]:
-            best[s[5][:10]] = (x["p"], x["fee"], x["kg"])
-    A[""] = [(f, k) for _, f, k in best.values()]
+            best[s[5][:10]] = (x["p"], (x["fee"], x["kg"], x["fee2"]))
+    A[""] = [v for _, v in best.values()]
     res = {}
     for al, v in A.items():
         f = [x for x in v if x[0] is not None]
         if f:
-            m = statistics.median_low([x[0] for x in f])
-            res[al] = [round(m), next(k for x, k in f if x == m)]
+            m, z = statistics.median_low([x[0] for x in f]), [x[2] for x in f if x[2] is not None]
+            res[al] = [round(m), next(x[1] for x in f if x[0] == m), round(statistics.median_low(z)) if z else None]
         elif v:
             res[al] = None                                           # Aufgabekoffer geht bei dieser Airline nicht
     return res
@@ -127,7 +130,7 @@ def _bag(L):
 
 def _umstieg(L):
     """Beste Verbindung je Tag mit genau einem Umstieg und Ankunft am selben Tag (bis 1:30 Uhr nachts), 1 Person mit 1 Koffer
-    → {tag: [preis mit koffer, davon koffer, über, airlines, ab, an, getrennte tickets]}."""
+    → {tag: [preis mit koffer, davon koffer, über, airlines, ab, an, getrennte tickets, zweiter koffer]}."""
     res = {}
     for x in L:
         if len(x["seg"]) != 2 or x["fee"] is None:
@@ -137,7 +140,8 @@ def _umstieg(L):
         if end[:10] != day and not (end[11:] <= "01:30" and (datetime.fromisoformat(end[:10]) - datetime.fromisoformat(day)).days == 1):
             continue
         if day not in res or x["p"] < res[day][0]:
-            res[day] = [round(x["p"]), round(x["fee"]), a[4], a[0] if a[0] == z[0] else f"{a[0]}+{z[0]}", a[5][11:], end[11:], int(x["sep"])]
+            res[day] = [round(x["p"]), round(x["fee"]), a[4], a[0] if a[0] == z[0] else f"{a[0]}+{z[0]}", a[5][11:], end[11:], int(x["sep"]),
+                        None if x["fee2"] is None else round(x["fee2"])]
     return res
 
 
@@ -198,7 +202,8 @@ BAG_IV, UMST_WIN, UMST_IV = 21, 10, (2, 4)    # Kofferpreise alle 21 Tage; Umste
 
 def legs(st, need, rows, ts, today, stats, P=()):
     """Nonstop-Preise der Zwischenstopp-Teilstrecken und Last Minute; erst nie geholte/nahe Fenster. F.done[strecke][monatsfenster] = Zeitpunkt.
-    P = Strecken des Papa-Reiters ab/nach Hannover (mit Flugdetails); dazu Kofferpreise aller Strecken (b) und Verbindungen mit einmal Umsteigen (u)."""
+    P = Strecken ab/nach Hannover (Papa-Reiter). Sie und alle Strecken von/nach Hamburg, Lübeck und Gran Canaria kommen mit Fluggesellschaft, Zeiten
+    und Kofferpreis (_month), der Rest nur als Kalender. b = Kofferpreis nachholen, wo er fehlt; u = Verbindungen mit einmal Umsteigen."""
     F = st.flags.setdefault("kiwi_legs", {})
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     age = lambda t: (now - datetime.strptime(t, "%Y-%m-%dT%H:%MZ")).total_seconds()
@@ -209,7 +214,9 @@ def legs(st, need, rows, ts, today, stats, P=()):
         F["used"] = {"day": today.isoformat(), "n": 0}
     done, H = F.setdefault("done", {}), max(C.H_RET, C.H_OUT, C.H_HOP)
     bad, bags, umst, pdone = F.setdefault("bad", {}), st.flags.setdefault("bags", {}), F.setdefault("umst", {}), F.setdefault("pdone", {})
-    todo, need, LM, P = [], set(need), lm_pairs(), set(P)
+    todo, need, LM = [], set(need), lm_pairs()
+    P = set(P) | {p for p in need if P and {C.HOME, C.DEST, *C.ALT_HOME} & set(p)}
+    frisch = lambda r: (b := bags.get(r) or {}).get("v") == 2 and age(b["t"]) < BAG_IV * 86400      # v 2 = mit Preis für den zweiten Koffer
     for k in [k for k, t in bad.items() if age(t) > 86400]:           # nach einem Fehler 1 Tag Ruhe für dieses Fenster
         del bad[k]
     for o, d in sorted(need | LM | P):
@@ -219,16 +226,14 @@ def legs(st, need, rows, ts, today, stats, P=()):
             lm = i == 0 and (o, d) in LM
             if (o, d) not in need and (o, d) not in P and not lm:
                 break
-            t = ((pdone if (o, d) in P else done).get(f"{o}-{d}") or {}).get(str(i))
+            t = ((pdone if (o, d) in P and i < 3 else done).get(f"{o}-{d}") or {}).get(str(i))   # nahe Fenster: Zeiten und Koffer sofort nachholen
             od = age(t) / 86400 / (0.9 if lm else LEG_IV[min(i, 5)]) if t else 99
             if od >= 1:
                 todo.append((0 if i < 2 else 1, -od, i, "k", o, d, lo, min(lo + WIN - 1, H)))
     if P:
-        ends, home = {C.HOME, C.DEST, *C.ALT_HOME}, {(C.HOME, C.DEST), (C.DEST, C.HOME)}
-        for o, d in sorted({p for p in need - P if ends & set(p)} | home):          # Kofferpreis: eine Stichprobe (Tage 14–44) je Strecke
-            t = (bags.get(f"{o}-{d}") or {}).get("t")
-            if (od := age(t) / 86400 / BAG_IV if t else 99) >= 1:
-                todo.append((1, -od, 9, "b", o, d, 14, 44))
+        for o, d in sorted(P | {(C.HOME, C.DEST), (C.DEST, C.HOME)}):               # Kofferpreis: eine Stichprobe (Tage 14–44) je Strecke
+            if not frisch(f"{o}-{d}"):
+                todo.append((1, -99, 9, "b", o, d, 14, 44))
         for o, d in sorted(p for a in (C.HOME, C.CAR, *C.ALT_HOME) for p in ((a, C.DEST), (C.DEST, a))):
             for i, lo in enumerate(range(1, H + 1, UMST_WIN)):
                 t = (umst.get(f"{o}-{d}") or {}).get(str(i))
@@ -242,6 +247,9 @@ def legs(st, need, rows, ts, today, stats, P=()):
             if s["calls"] >= LEG_RUN or F["used"]["n"] >= LEG_DAY:
                 break
             r, n, fl, L = f"{o}-{d}", 1, {}, None
+            if art == "b" and frisch(r):                         # kam in diesem Lauf schon mit den Preisen
+                fin += 1
+                continue
             try:
                 if art == "u":
                     L = _offers(o, d, iso(lo), iso(hi), stops=1, bag=1)
@@ -277,8 +285,8 @@ def legs(st, need, rows, ts, today, stats, P=()):
                     elif f"{r}|{day}" in st.px:
                         st.px[f"{r}|{day}"].pop("u", None)
                 continue
-            if L is not None:                                    # Kofferpreise merken (Hannover-Strecken bei jedem Fenster, sonst per Stichprobe)
-                bags[r] = {"t": ts, "a": {**(bags.get(r) or {}).get("a", {}), **_bag(L)}}
+            if L is not None:                                    # Kofferpreise merken
+                bags[r] = {"t": ts, "v": 2, "a": {**(bags.get(r) or {}).get("a", {}), **_bag(L)}}
                 if art == "b":
                     continue
             done.setdefault(r, {})[str(i)] = ts

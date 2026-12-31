@@ -455,7 +455,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
       </div>
       <div class="row" style="margin-top:8px;align-items:flex-end">
         <div class="f2">Stopp in einer Stadt<div class="seg" id="pSide"><button type="button" data-v="both">egal</button><button type="button" data-v="out">Hinweg</button><button type="button" data-v="ret">Rückweg</button></div></div>
-        <label class="f">Nächte am Stopp<select id="pSN"><option value="1-2">1–2</option><option value="2-3">2–3</option><option value="2-5" selected>2–5</option><option value="3-5">3–5</option></select></label>
+        <label class="f">Nächte am Stopp<span class="row" style="gap:6px"><select id="pN0"></select> bis <select id="pN1"></select></span></label>
         <label class="c"><input type="checkbox" id="pUm" checked> Einmal umsteigen am selben Tag erlaubt</label>
       </div>
     </form>
@@ -465,7 +465,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
     <p class="mini"><b>Hannover:</b> Weil dort das Auto steht, geht es immer auch nach Hannover zurück. Sprit und Parken sind nicht eingerechnet.</p>
     <p class="mini"><b>Hamburg und Lübeck:</b> Beides lässt sich mischen, zum Beispiel hin ab Hamburg und zurück nach Lübeck.</p>
     <p class="mini"><b>Koffer:</b> Fast jede Fluggesellschaft berechnet ihn extra, und zwar auf jedem Flug. Die Preise stammen von Kiwi.com, das erlaubte Gewicht steht dabei (meist 20 oder 23 kg, bei Vueling und easyJet oft nur 15 kg). Direkt bei der Fluggesellschaft kann er günstiger oder teurer sein.</p>
-    <p class="mini"><b>Stopp in einer Stadt:</b> Das sind getrennte Tickets. Der Koffer wird vor jedem Flug neu aufgegeben, und die Unterkunft kommt dazu.</p>
+    <p class="mini"><b>Stopp in einer Stadt:</b> Das sind getrennte Tickets. Der Koffer wird vor jedem Flug neu aufgegeben, und die Unterkunft kommt dazu. 0 Nächte heißt: am selben Tag weiter, mit mindestens 2½ Stunden zum Umsteigen (5 bei Flughafenwechsel).</p>
     <p class="mini"><b>Einmal umsteigen:</b> Nur Verbindungen mit einem Umstieg, die am selben Tag ankommen (spätestens 1:30 Uhr nachts). „Getrennte Tickets“ heißt: Koffer beim Umsteigen abholen und neu aufgeben, bei Verspätung ist der Anschluss nicht gesichert.</p>
   </div>
 </section>
@@ -1342,19 +1342,21 @@ function getPapa(){return ppP??=Promise.all([getLegs(),fetch('data/papa.json',NC
   const m={};for(const r in j.bag)for(const a in j.bag[r])if(a&&j.bag[r][a])(m[a]??=[]).push(j.bag[r][a]);   // üblicher Kofferpreis je Airline über alle Strecken
   j.med={};for(const a in m)j.med[a]=m[a].sort((x,y)=>x[0]-y[0])[m[a].length>>1];return PP=j}).catch(()=>{ppP=null;return null})}
 const PAL={RK:'FR',EC:'U2',DS:'U2',W4:'W6',W9:'W6',TO:'HV'};                       // Schwestergesellschaften
-// Koffer [€, kg] auf o→d; Airline unbekannt: üblicher Preis der Strecke; null = nimmt keinen Koffer
+// Koffer [€, kg, € zweiter Koffer] auf o→d; Airline unbekannt: üblicher Preis der Strecke; null = nimmt keinen Koffer
 function pBagOf(o,d,a){const B=PP.bag[`${o}-${d}`]||PP.bag[`${d}-${o}`]||{};
   for(const k of [a,PAL[a]])if(k&&k in B)return B[k];
-  return (a&&(PP.med[a]||PP.med[PAL[a]]))||B['']||[50,null,1]}
+  return (a&&(PP.med[a]||PP.med[PAL[a]]))||B['']||[50,null]}
+// Koffer der Gruppe: der erste je Person zum Grundpreis, jeder weitere zum Preis des zweiten (unbekannt: geschätzt doppelt, mind. 60 €)
+const pBC=(fee,f2,F)=>{const x=Math.max(0,F.bag-F.pax);return {bc:fee*(F.bag-x)+(f2??Math.max(60,2*fee))*x,est:x>0&&f2==null}};
 const pL=(o,d)=>{const r=`${o}-${d}`;return D.direct[r]||PP.legs[r]||LEGS[r]};
-// günstigster Nonstop-Flug des Tages für die ganze Gruppe, Koffer eingerechnet
-function pFly(o,d,day,F){const v=pL(o,d)?.[day];if(!v?.[0])return null;let b=null;
-  for(const f of v[2]?.length?v[2]:[[v[0],'','','','',0]]){const g=F.bag?pBagOf(o,d,f[1]):[0,null];if(!g)continue;
-    const c=f[0]*F.pax+g[0]*F.bag;if(!b||c<b.c)b={c,t:'f',o,d,day,p:f[0],fee:g[0],kg:g[1],al:f[1],dep:f[3],arr:f[4],age:v[1]}}
-  return b}
+// alle bekannten Nonstop-Flüge des Tages mit Preis für die ganze Gruppe, Koffer eingerechnet
+function pFlyL(o,d,day,F){const v=pL(o,d)?.[day];if(!v?.[0])return [];
+  return (v[2]?.length?v[2]:[[v[0],'','','','',0]]).flatMap(f=>{const g=F.bag?pBagOf(o,d,f[1]):[0,null];if(!g)return [];const k=pBC(g[0],g[2],F);
+    return [{c:f[0]*F.pax+k.bc,...k,t:'f',o,d,day,p:f[0],kg:g[1],al:f[1],dep:f[3],arr:f[4],age:v[1]}]})}
+const pFly=(o,d,day,F)=>pMin(...pFlyL(o,d,day,F));
 // einmal umsteigen, Ankunft am selben Tag
-function pUmst(o,d,day,F){const x=F.um&&PP.umst[`${o}-${d}`]?.[day];if(!x)return null;const [p,fee,via,a,dep,arr,sep,age]=x;
-  return {c:(p-fee)*F.pax+fee*F.bag,t:'u',o,d,day,p:p-fee,fee,via,al:a,dep,arr,sep,age}}
+function pUmst(o,d,day,F){const x=F.um&&PP.umst[`${o}-${d}`]?.[day];if(!x)return null;const [p,fee,via,a,dep,arr,sep,f2,age]=x,k=pBC(fee,f2,F);
+  return {c:(p-fee)*F.pax+k.bc,...k,t:'u',o,d,day,p:p-fee,via,al:a,dep,arr,sep,age}}
 const pMin=(...xs)=>xs.reduce((b,x)=>x&&(!b||x.c<b.c)?x:b,null);
 function pTop(l,x,k=6){const i=l.findIndex(y=>y.st===x.st&&y.end===x.end);if(i>=0){if(l[i].c<=x.c)return;l.splice(i,1)}
   if(l.length>=k&&x.c>=l[l.length-1].c)return;l.push(x);l.sort((p,q)=>p.c-q.c);if(l.length>k)l.length=k}
@@ -1366,12 +1368,14 @@ function pCalc(F,homes,cities){
   for(const d of days){o0[d]=one(pFly,'out',d);oU[d]=one(pUmst,'out',d);r0[d]=one(pFly,'ret',d);rU[d]=one(pUmst,'ret',d);oB[d]=pMin(o0[d],oU[d]);rB[d]=pMin(r0[d],rU[d])}
   const join=(top,A,B)=>{for(const a of days){const x=A[a];if(!x)continue;
     for(let n=F.min;n<=F.max;n++){const b=add(a,n);if(b>F.to)break;const y=B[b];if(!y||y.end>F.to)continue;pTop(top,{c:x.c+y.c,x,y,a,b,n,st:x.st,end:y.end})}}return top};
-  // Flug, n Nächte in der Stadt, weiterer Flug; Schlüssel = Tag auf Gran Canaria
+  // Flug, n Nächte in der Stadt, weiterer Flug; Schlüssel = Tag auf Gran Canaria. 0 Nächte: mind. 2½ h zum Umsteigen, 5 h bei Flughafenwechsel
   const stop=(city,dir,A,B)=>{const S={},m1={},m2={};
     const f1=d=>d in m1?m1[d]:m1[d]=pMin(...A.map(([o,z])=>pFly(o,z,d,F))),f2=d=>d in m2?m2[d]:m2[d]=pMin(...B.map(([o,z])=>pFly(o,z,d,F)));
+    const put=(p,q,d1,d2,n)=>{const k=dir==='out'?d2:d1,c=p.c+q.c;if(!S[k]||c<S[k].c)S[k]={c,parts:[p,q],st:d1,end:d2,stop:{city,n,day:d1}}};
     for(const d1 of days){const p=f1(d1);if(!p)continue;
-      for(let n=F.n0;n<=F.n1;n++){const d2=add(d1,n);if(d2>F.to)break;const q=f2(d2);if(!q)continue;
-        const k=dir==='out'?d2:d1,c=p.c+q.c;if(!S[k]||c<S[k].c)S[k]={c,parts:[p,q],st:d1,end:d2,stop:{city,n,day:d1}}}}
+      if(!F.n0){const Y=B.flatMap(([o,z])=>pFlyL(o,z,d1,F)).filter(y=>y.dep);
+        if(Y.length)for(const x of A.flatMap(([o,z])=>pFlyL(o,z,d1,F)))if(x.dep&&x.arr>x.dep)for(const y of Y)if(mins(y.dep)-mins(x.arr)>=(x.d===y.o?150:300))put(x,y,d1,d1,0)}
+      for(let n=Math.max(1,F.n0);n<=F.n1;n++){const d2=add(d1,n);if(d2>F.to)break;const q=f2(d2);if(q)put(p,q,d1,d2,n)}}
     return S};
   const R=[{k:'0',n:'Direktflug',sub:'ohne Stopp',top:join([],o0,r0)}];
   if(F.um)R.push({k:'1',n:'Einmal umsteigen',sub:'Ankunft am selben Tag',top:join(join([],oU,rB),oB,rU)});
@@ -1380,27 +1384,26 @@ function pCalc(F,homes,cities){
     if(F.side!=='out'&&X.r1.length&&X.r2.length)join(top,oB,stop(X.n,'ret',X.r1.map(a=>[G,a]),X.r2));
     if(top.length)R.push({k:X.n,n:X.n,sub:X.r,top,city:1})}
   return R}
-const pF=()=>{const [n0,n1]=$('#pSN').value.split('-').map(Number);
+const pF=()=>{const n0=+$('#pN0').value,n1=Math.max(n0,+$('#pN1').value);
   return {from:$('#pFrom').value,to:$('#pTo').value,min:Math.max(1,+$('#pMin').value||1),max:Math.max(1,+$('#pMax').value||1),pax:+$('#pPax').value||1,bag:+$('#pBag').value||0,
-    haj:$('#pHAJ').checked,ham:$('#pHAM').checked,lbc:$('#pLBC').checked,um:$('#pUm').checked,sn:$('#pSN').value,n0,n1,side:pSide}};
-function pBagOpts(){const n=+$('#pPax').value||1,s=$('#pBag'),v=s.options.length?+s.value:store.get('papa',{}).bag??n;
-  s.innerHTML=[...Array(n+1).keys()].map(i=>`<option value="${i}">${i||'ohne'}</option>`).join('');s.value=Math.min(v,n)}
+    haj:$('#pHAJ').checked,ham:$('#pHAM').checked,lbc:$('#pLBC').checked,um:$('#pUm').checked,n0,n1,side:pSide}};
 const dd=s=>fD(s).replace(/^\S+ /,''), pWho=F=>`${nP(F.pax)} ${F.bag?`mit ${F.bag} ${F.bag>1?'Koffern':'Koffer'}`:'ohne Koffer'}`;
 const pHome=c=>c===D.car?'Hannover':city(c);
 function pEdge(p,F){const u=p.t==='u',nt=p.arr&&p.dep&&p.arr<p.dep?' (+1 Tag)':'',tm=p.dep?` ${esc(p.dep)}–${esc(p.arr||'')}${nt}`:'';
   const who=p.al?`<b>${esc(p.al.split('+').map(al).join(' + '))}</b>${tm}`:'Uhrzeit im Link';
-  return `<li class="edge"><span><span class="mode">Flug</span>${fD(p.day)} · ${esc(p.o)}→${esc(p.d)}<br>${who}${u?`<br>umsteigen in ${esc(city(p.via))}, ${p.sep?'getrennte Tickets':'ein Ticket'}`:''}${F.bag?`<br>${F.bag} Koffer${p.kg?p.kg<20?`, <b>nur bis ${p.kg} kg</b>`:` bis ${p.kg} kg`:''}${p.fee?'':' im Preis'}`:''}</span>
-    <span class="pp" style="text-align:right">${fP(p.p*F.pax)}${F.bag&&p.fee?`<span class="bag">+ ${fP(p.fee*F.bag)}</span>`:''}</span><a href="${gLink([p.o],[p.d],p.day,F.pax,!u)}" target="_blank" rel="noopener" aria-label="Bei Google Flights prüfen">↗</a></li>`}
-function pTrip(t,F,dir){const P=[...t.x.parts,...t.y.parts],fl=P.reduce((a,p)=>a+p.p*F.pax,0),bg=P.reduce((a,p)=>a+p.fee*F.bag,0),h0=P[0].o,z=P[P.length-1],h1=z.d;
+  return `<li class="edge"><span><span class="mode">Flug</span>${fD(p.day)} · ${esc(p.o)}→${esc(p.d)}<br>${who}${u?`<br>umsteigen in ${esc(city(p.via))}, ${p.sep?'getrennte Tickets':'ein Ticket'}`:''}${F.bag?`<br>${F.bag} Koffer${p.kg?p.kg<20?`, <b>nur bis ${p.kg} kg</b>`:` bis ${p.kg} kg`:''}${p.bc?p.est?' (geschätzt)':'':' im Preis'}`:''}</span>
+    <span class="pp" style="text-align:right">${fP(p.p*F.pax)}${p.bc?`<span class="bag">+ ${fP(p.bc)}</span>`:''}</span><a href="${gLink([p.o],[p.d],p.day,F.pax,!u)}" target="_blank" rel="noopener" aria-label="Bei Google Flights prüfen">↗</a></li>`}
+function pTrip(t,F,dir){const P=[...t.x.parts,...t.y.parts],fl=P.reduce((a,p)=>a+p.p*F.pax,0),bg=P.reduce((a,p)=>a+p.bc,0),h0=P[0].o,z=P[P.length-1],h1=z.d;
   const node=(n,s,c='')=>`<li class="node ${c}">${esc(n)}${s?` <span>· ${s}</span>`:''}</li>`;
-  const st=x=>x.stop?node(x.stop.city,nN(x.stop.n))+(HUBN[x.stop.city]?`<li class="edge"><span><span class="mode stay">Unterkunft</span>nicht eingerechnet</span><span></span><a href="#unterkunft/${encodeURIComponent(x.stop.city)}/${x.stop.day}/${x.stop.n}" aria-label="Unterkünfte in ${esc(x.stop.city)} ansehen">→</a></li>`:''):'';
+  const zeit=x=>{const m=mins(x.parts[1].dep)-mins(x.parts[0].arr);return `umsteigen am selben Tag, ${Math.floor(m/60)} Std.${m%60?` ${m%60} Min.`:''} Zeit`};
+  const st=x=>x.stop?node(x.stop.city,x.stop.n?nN(x.stop.n):zeit(x))+(x.stop.n&&HUBN[x.stop.city]?`<li class="edge"><span><span class="mode stay">Unterkunft</span>nicht eingerechnet</span><span></span><a href="#unterkunft/${encodeURIComponent(x.stop.city)}/${x.stop.day}/${x.stop.n}" aria-label="Unterkünfte in ${esc(x.stop.city)} ansehen">→</a></li>`:''):'';
   const at=z.arr?`gegen ${esc(z.arr)} Uhr`:'';
   let li=node(pHome(h0),h0===D.car?'Auto abstellen':'')+pEdge(t.x.parts[0],F)+st(t.x)+(t.x.parts[1]?pEdge(t.x.parts[1],F):'')+node('Gran Canaria',nN(t.n),'gc')
     +pEdge(t.y.parts[0],F)+st(t.y)+(t.y.parts[1]?pEdge(t.y.parts[1],F):'')+node(pHome(h1),h1===D.car?`${at?at+' ':''}zurück beim Auto`:`Abholung${at?' '+at:''}`);
   const df=dir?t.c-dir.c:0,old=Math.max(...P.map(p=>p.age||0));
   return `<div class="hd"><div><b>${fD(t.st)} – ${fD(t.end)}</b> · ${diff(t.st,t.end)+1} Tage</div><div style="text-align:right;white-space:nowrap"><span class="price">${fP(t.c)}</span><div class="mini">${F.pax>1?`${fP(t.c/F.pax)} p. P.`:''}</div></div></div>
     <div class="mini">Flüge ${fP(fl)}${F.bag?` + Koffer ca. ${fP(bg)}`:''} für ${pWho(F)}${Math.abs(df)>=1?` · <b>${fP(Math.abs(df))} ${df<0?'günstiger':'teurer'} als direkt</b>`:''}</div>
-    <ol class="tl">${li}</ol><div class="mini">Preise zuletzt geprüft: ${fAge(old)}${P.length>2?' (ältester Flug)':''}</div>`}
+    <ol class="tl">${li}</ol>${F.bag>F.pax?`<div class="mini">Mehr Koffer als Personen: Der zweite Koffer einer Person kostet oft deutlich mehr${P.some(p=>p.est)?', hier teils geschätzt':''}.</div>`:''}<div class="mini">Preise zuletzt geprüft: ${fAge(old)}${P.length>2?' (ältester Flug)':''}</div>`}
 async function renderPapa(){
   $$('#pSide button').forEach(b=>b.classList.toggle('on',b.dataset.v===pSide));
   const F=pF(),R=$('#pRes');store.set('papa',F);store.set('pside',pSide);
@@ -1418,15 +1421,15 @@ async function renderPapa(){
   if(!pSel||pSel.k&&!L.find(r=>r.k===pSel.k)?.t[pSel.i]?.[pSel.j]){const r=L.find(r=>low(r)===best);pSel={k:r.k,i:cols.findIndex((_,i)=>r.t[i]?.[0]?.c===best),j:0}}
   const say=(r,w)=>{if(!r||low(r)===1e9)return '';const i=cols.findIndex((_,i)=>r.t[i]?.[0]?.c===low(r)),t=r.t[i][0];return `${w} ab <b>${fP(t.c)}</b> (${r.city?esc(r.n)+', ':''}ab ${pHome(t.x.parts[0].o)})`};
   $('#pHead').textContent=`Günstigste Reisen für ${pWho(F)}`;
-  $('#pInfo').innerHTML=[say(base[0],'Direkt'),say(base[1],'Einmal umsteigen'),say(cs[0],'Stopp in einer Stadt')].filter(Boolean).join(' · ')+'. Preis antippen für die ganze Reise.';
+  $('#pInfo').innerHTML=[say(base[0],'Direkt'),say(base[1],'Einmal umsteigen'),say(cs[0],'Stopp in einer Stadt')].filter(Boolean).join(' · ')+'. Preis antippen für die ganze Reise.'+(F.pax>2?' Zu mehreren kann der Preis pro Kopf höher sein, weil es die billigsten Plätze oft nur wenige Male gibt. Der Pfeil ↗ prüft mit eurer Personenzahl.':'');
   const show=pAll?cs:cs.slice(0,12);if(pSel.k&&!base.concat(show).some(r=>r.k===pSel.k))show.push(L.find(r=>r.k===pSel.k));
   const row=r=>{const s=pSel.k===r.k;return `<div class="pg" style="--n:${cols.length}"><div><b>${esc(r.n)}</b><div class="mini">${esc(r.sub||'')}</div></div>`+
     cols.map((_,i)=>{const t=r.t[i]?.[0];return t?`<button type="button" data-k="${esc(r.k)}" data-i="${i}" aria-expanded="${s&&pSel.i===i}" class="${s&&pSel.i===i?'on':''}${low(r)===best&&t.c===best?' best':''}"><b>${fP(t.c)}</b><small>${dd(t.st)}–${dd(t.end)}</small></button>`:'<div class="no">–</div>'}).join('')+'</div>'+
     (s?`<div class="pd">${pTrip(r.t[pSel.i][pSel.j],F,base[0]?.t[pSel.i]?.[0]&&r.k!=='0'?base[0].t[pSel.i][0]:null)}${r.t[pSel.i].length>1?`<div class="mini" style="margin-top:8px">Weitere Termine</div><div class="alt">${r.t[pSel.i].map((t,j)=>`<button type="button" data-j="${j}" class="${j===pSel.j?'on':''}">${fP(t.c)}<small>${dd(t.st)}–${dd(t.end)}</small></button>`).join('')}</div>`:''}</div>`:'')};
   R.innerHTML=`<div class="pg h" style="--n:${cols.length}"><div></div>${cols.map(c=>`<div style="text-align:center"><b>${esc(c.h).replace('/','/<wbr>')}</b>${esc(c.s)}</div>`).join('')}</div>`+base.map(row).join('')+
-    (cs.length?`<h3 style="margin:16px 0 6px">Stopp in einer Stadt <span class="mini">· ${F.n0}–${F.n1} Nächte</span></h3>`+show.map(row).join(''):'<p class="mini">Mit Stopp in einer Stadt gibt es in diesem Zeitraum nichts Passendes.</p>')+
+    (cs.length?`<h3 style="margin:16px 0 6px">Stopp in einer Stadt <span class="mini">· ${F.n0===F.n1?nN(F.n0):`${F.n0}–${F.n1} Nächte`}</span></h3>`+show.map(row).join(''):'<p class="mini">Mit Stopp in einer Stadt gibt es in diesem Zeitraum nichts Passendes.</p>')+
     (cs.length>12?`<button type="button" class="btn ghost" id="pMore" style="margin-top:8px">${pAll?'Weniger zeigen':`Alle ${cs.length} Städte zeigen`}</button>`:'')}
-$('#pForm').addEventListener('change',e=>{if(e.target.id==='pPax')pBagOpts();pSel=null;clearTimeout(pT);pT=setTimeout(renderPapa,150)});
+$('#pForm').addEventListener('change',e=>{const a=$('#pN0'),b=$('#pN1');if(+a.value>+b.value)(e.target===b?a:b).value=e.target.value;pSel=null;clearTimeout(pT);pT=setTimeout(renderPapa,150)});
 $('#pSide').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pSide=b.dataset.v;pSel=null;renderPapa()});
 $('#pRes').addEventListener('click',e=>{const m=e.target.closest('#pMore'),j=e.target.closest('[data-j]'),b=e.target.closest('[data-k]');
   if(m){pAll=!pAll;renderPapa()}else if(j){pSel.j=+j.dataset.j;renderPapa()}
@@ -1564,7 +1567,8 @@ fetch('data/core.json',NC).then(r=>r.json()).then(j=>{
   $('#pFrom').value=PA.from&&PA.from>D.today?PA.from:add(D.today,14);$('#pTo').value=PA.to&&PA.to>D.today?PA.to:add(D.today,120);
   $('#pPax').value=PA.pax||2;for(const k of ['min','max'])if(PA[k])$('#p'+k[0].toUpperCase()+k.slice(1)).value=PA[k];
   for(const [k,i] of [['haj','pHAJ'],['ham','pHAM'],['lbc','pLBC'],['um','pUm']])if(PA[k]!=null)$('#'+i).checked=PA[k];
-  if(PA.sn)$('#pSN').value=PA.sn;pBagOpts();
+  $('#pBag').innerHTML=[...Array(10).keys()].map(i=>`<option value="${i}">${i||'ohne'}</option>`).join('');$('#pBag').value=PA.bag??2;
+  for(const [i,v] of [['#pN0',PA.n0??2],['#pN1',PA.n1??5]]){$(i).innerHTML=[0,1,2,3,4,5,6,7].map(n=>`<option>${n}</option>`).join('');$(i).value=v}
   const UU=store.get('stay',{});$('#uCity').innerHTML=uCityOpts();$('#uCity').value=UU.c||'*';if(!$('#uCity').value)$('#uCity').value='*';
   $('#uFrom').value=UU.d&&UU.d>D.today?UU.d:add(D.today,30);$('#uN').value=UU.n||2;$('#uPax').value=UU.pax||pax;
   $('#sFrom').value=add(D.today,1);$('#sTo').value=add(D.today,120);

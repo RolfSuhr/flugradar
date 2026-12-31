@@ -246,15 +246,15 @@ def main():
 
 def _papa(st, sub, legs, need, now, names):
     """Daten nur für den Papa-Reiter. Entfernt aus `legs`, was kein anderer Reiter kennt (sonst kämen dort Flüge ab Hannover dazu).
-    hubs: Städte mit Flügen ab/nach Hannover · legs: diese Strecken · bag: Kofferpreis je Strecke und Airline [€, kg]
-    umst: einmal umsteigen je Strecke und Tag [Preis mit 1 Koffer, davon Koffer, über, Airlines, ab, an, getrennte Tickets, Alter in Std.]"""
+    hubs: Städte mit Flügen ab/nach Hannover · legs: diese Strecken · bag: Kofferpreis je Strecke und Airline [€, kg, € zweiter Koffer]
+    umst: einmal umsteigen je Strecke und Tag [Preis mit 1 Koffer, davon Koffer, über, Airlines, ab, an, getrennte Tickets, € zweiter Koffer, Alter in Std.]"""
     P = routes.papa(sub)
     only = {f"{o}-{d}" for o, d in routes.papa_pairs(P) - need}
     u = {}
     for key, e in st.px.items():
         if (x := e.get("u")) and x[1]:
             r, day = key.split("|")
-            u.setdefault(r, {})[day] = [*x[1], _age_h(x[0], now)]
+            u.setdefault(r, {})[day] = [*(x[1] + [None])[:8], _age_h(x[0], now)]
             for al in x[1][3].split("+"):
                 names.setdefault(al, AL.get(al) or al)
     return {"hubs": P, "legs": {r: legs.pop(r) for r in sorted(only) if r in legs},
