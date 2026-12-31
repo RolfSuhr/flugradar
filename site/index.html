@@ -42,7 +42,8 @@ a.kpi:hover,a.kpi:focus-visible{background:rgba(255,255,255,.16);outline:none}a.
 body.compact .band h1,body.compact .band .sub,body.compact .kpis,body.compact .warn,body.compact .note{display:none}
 body.compact .band{padding-top:12px}body.compact .band .brand{margin-bottom:12px}
 nav{position:sticky;top:0;z-index:5;background:var(--sea);border-top:1px solid rgba(255,255,255,.12)}
-nav .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;position:relative}
+@media(min-width:1000px){nav .wrap{max-width:1340px;gap:0}nav a{padding:13px 11px}}
 nav a{flex:none;color:#d6e6f0;text-decoration:none;padding:13px 14px;font:600 15px Outfit,sans-serif;border-bottom:3px solid transparent}
 nav a.on{color:#fff;border-color:var(--sun)}
 nav a:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
@@ -71,7 +72,7 @@ table.ct.ds td,table.ct.ds th{vertical-align:top}table.ct.ds td:first-child{whit
     <div class="kpis" id="kpis"></div>
   </div>
   <nav aria-label="Bereiche"><div class="wrap" id="tabs">
-    <a href="#start">Überblick</a><a href="#termin">Fester Termin</a><a href="#flexibel">Flexibel suchen</a><a href="#lastminute">Last Minute</a><a href="#multi">Multistopp · Studentenspecial</a><a href="#unterkunft">Unterkünfte</a><a href="#stopps">Zwischenstopps</a><a href="#info">So funktioniert's</a>
+    <a href="#start">Überblick</a><a href="#termin">Fester Termin</a><a href="#flexibel">Flexibel suchen</a><a href="#lastminute">Last Minute</a><a href="#multi">Multistopp · Studentenspecial</a><a href="#unterkunft">Unterkünfte</a><a href="#stopps">Zwischenstopps</a><a href="#papa">Papa-Zwischenstopp</a><a href="#info">So funktioniert's</a>
   </div></nav>
 </header>
 
@@ -417,6 +418,58 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   <div class="card"><div class="hint" id="sInfo"></div><div id="sList"></div></div>
 </section>
 
+<!-- Papa -->
+<section class="view" id="v-papa">
+  <style>
+  .pg{display:grid;grid-template-columns:minmax(0,1.15fr) repeat(var(--n),minmax(0,1fr));gap:0 8px;align-items:stretch;border-top:1px solid var(--line);padding:6px 0}
+  .pg.h{border-top:0;font-size:13px;color:var(--mute);font-weight:600;line-height:1.3;align-items:end}.pg.h b{display:block;color:var(--ink);font-size:14px}
+  .pg>div:first-child{align-self:center;line-height:1.3;overflow-wrap:anywhere}
+  .pg button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:6px 4px;cursor:pointer;min-height:48px;font:inherit;text-align:center;line-height:1.25}
+  .pg button b{display:block;font:600 17px Outfit,sans-serif;white-space:nowrap}.pg button small{display:block;font-size:12px;color:var(--mute);white-space:nowrap}
+  .pg button.best{border-color:var(--good);box-shadow:inset 0 0 0 1px var(--good)}
+  .pg button.on{background:var(--sea2);color:#fff;border-color:transparent}.pg button.on small{color:#cfe2ee}
+  .pg .no{display:grid;place-items:center;color:var(--mute);min-height:48px}
+  .pd{background:light-dark(#f7f2ea,#22333f);border-radius:12px;padding:12px;margin:2px 0 12px}
+  .pd .hd{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+  .pd ol.tl li.node::before{background:var(--sand)}.pd ol.tl li.node.gc::before{background:var(--sun)}
+  .pd .bag{display:block;font-size:13px;font-weight:400;color:var(--mute);white-space:nowrap}
+  .pd .alt{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin-top:4px}.pd .alt button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:5px 4px;cursor:pointer;min-height:44px;font:inherit;font-weight:600;line-height:1.25}
+  .pd .alt small{display:block;font-size:12px;font-weight:400;color:var(--mute);white-space:nowrap}
+  .pd .alt button.on{background:var(--sea2);color:#fff;border-color:transparent}.pd .alt button.on small{color:#cfe2ee}
+  </style>
+  <div class="card">
+    <h2>Papa: Zwischenstopp mit Koffer</h2>
+    <p class="hint">Gesamtpreis für alle zusammen, Koffer auf jedem Flug eingerechnet.</p>
+    <form id="pForm" onsubmit="return false">
+      <div class="row" style="align-items:flex-end">
+        <label class="f">Frühester Abflug<input type="date" id="pFrom"></label>
+        <label class="f">Späteste Rückkehr<input type="date" id="pTo"></label>
+        <label class="f">Nächte auf Gran Canaria<span class="row" style="gap:6px"><input type="number" id="pMin" min="1" max="60" value="7" style="width:76px"> bis <input type="number" id="pMax" min="1" max="60" value="14" style="width:76px"></span></label>
+        <label class="f">Personen<select id="pPax"></select></label>
+        <label class="f">Koffer<select id="pBag"></select></label>
+      </div>
+      <div class="row" style="margin-top:8px;gap:2px 18px">
+        <label class="c"><input type="checkbox" id="pHAJ" checked> Auto steht in Hannover (hin und zurück dort)</label>
+        <label class="c"><input type="checkbox" id="pHAM" checked> Abholung in Hamburg</label>
+        <label class="c"><input type="checkbox" id="pLBC" checked> Abholung in Lübeck</label>
+      </div>
+      <div class="row" style="margin-top:8px;align-items:flex-end">
+        <div class="f2">Stopp in einer Stadt<div class="seg" id="pSide"><button type="button" data-v="both">egal</button><button type="button" data-v="out">Hinweg</button><button type="button" data-v="ret">Rückweg</button></div></div>
+        <label class="f">Nächte am Stopp<select id="pSN"><option value="1-2">1–2</option><option value="2-3">2–3</option><option value="2-5" selected>2–5</option><option value="3-5">3–5</option></select></label>
+        <label class="c"><input type="checkbox" id="pUm" checked> Einmal umsteigen am selben Tag erlaubt</label>
+      </div>
+    </form>
+  </div>
+  <div class="card"><h2 id="pHead">Günstigste Reisen</h2><div class="hint" id="pInfo"></div><div id="pRes"></div></div>
+  <div class="card"><h2>Gut zu wissen</h2>
+    <p class="mini"><b>Hannover:</b> Weil dort das Auto steht, geht es immer auch nach Hannover zurück. Sprit und Parken sind nicht eingerechnet.</p>
+    <p class="mini"><b>Hamburg und Lübeck:</b> Beides lässt sich mischen, zum Beispiel hin ab Hamburg und zurück nach Lübeck.</p>
+    <p class="mini"><b>Koffer:</b> Fast jede Fluggesellschaft berechnet ihn extra, und zwar auf jedem Flug. Die Preise stammen von Kiwi.com, das erlaubte Gewicht steht dabei (meist 20 oder 23 kg, bei Vueling und easyJet oft nur 15 kg). Direkt bei der Fluggesellschaft kann er günstiger oder teurer sein.</p>
+    <p class="mini"><b>Stopp in einer Stadt:</b> Das sind getrennte Tickets. Der Koffer wird vor jedem Flug neu aufgegeben, und die Unterkunft kommt dazu.</p>
+    <p class="mini"><b>Einmal umsteigen:</b> Nur Verbindungen mit einem Umstieg, die am selben Tag ankommen (spätestens 1:30 Uhr nachts). „Getrennte Tickets“ heißt: Koffer beim Umsteigen abholen und neu aufgeben, bei Verspätung ist der Anschluss nicht gesichert.</p>
+  </div>
+</section>
+
 <!-- Info -->
 <section class="view" id="v-info">
   <style>
@@ -484,7 +537,7 @@ label.c input{width:20px;height:20px;accent-color:var(--sea2)}
   </div>
   <div class="card info">
     <h2>Gut zu wissen</h2>
-    <p><b>Preise</b> gelten pro Person, einfache Strecke, Economy, ohne Aufgabegepäck – so wie Google Flights und Ryanair sie anzeigen. Gepäck und Sitzplätze kommen beim Buchen dazu.</p>
+    <p><b>Preise</b> gelten pro Person, einfache Strecke, Economy, ohne Aufgabegepäck – so wie Google Flights und Ryanair sie anzeigen. Gepäck und Sitzplätze kommen beim Buchen dazu. Mit Koffern rechnet nur der Reiter <a href="#papa">Papa-Zwischenstopp</a>.</p>
     <p><b>Gruppen:</b> Die günstigste Preisklasse hat oft nur wenige Plätze. Für 4 Personen kann der Preis pro Kopf höher sein – der Google-Link öffnet die Suche direkt mit eurer Personenzahl.</p>
     <p><b>Zug und Fähre</b> (z. B. Sevilla → Málaga, Lissabon → Porto, Gran Canaria → Teneriffa, Kopenhagen → Hamburg) sind mit Richtwerten für Dauer und Preis eingerechnet – keine Live-Preise. Gerechnet wird mit der Mitte der Spanne.</p>
     <p><b>Zwischenstopps</b> sind zwei getrennte Tickets. Verspätet sich der erste Flug, besteht kein Anspruch auf den zweiten – bei 2–5 Nächten Aufenthalt spielt das praktisch keine Rolle.</p>
@@ -1283,6 +1336,102 @@ $('#sDir').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
 $('#sRegions').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const r=b.dataset.r;if(!r)sReg.clear();else sReg.has(r)?sReg.delete(r):sReg.add(r);store.set('regions',[...sReg]);renderStops()});
 ['#sFrom','#sTo','#sN','#sGround'].forEach(s=>$(s).addEventListener('change',renderStops));
 
+// ---------- Papa (Auto in Hannover oder Abholung in Hamburg/Lübeck, Koffer auf jedem Flug) ----------
+let PP=null,ppP=null,pSel=null,pAll=false,pT=null,pSide=store.get('pside','both');
+function getPapa(){return ppP??=Promise.all([getLegs(),fetch('data/papa.json',NC).then(r=>r.json())]).then(([,j])=>{
+  const m={};for(const r in j.bag)for(const a in j.bag[r])if(a&&j.bag[r][a])(m[a]??=[]).push(j.bag[r][a]);   // üblicher Kofferpreis je Airline über alle Strecken
+  j.med={};for(const a in m)j.med[a]=m[a].sort((x,y)=>x[0]-y[0])[m[a].length>>1];return PP=j}).catch(()=>{ppP=null;return null})}
+const PAL={RK:'FR',EC:'U2',DS:'U2',W4:'W6',W9:'W6',TO:'HV'};                       // Schwestergesellschaften
+// Koffer [€, kg] auf o→d; Airline unbekannt: üblicher Preis der Strecke; null = nimmt keinen Koffer
+function pBagOf(o,d,a){const B=PP.bag[`${o}-${d}`]||PP.bag[`${d}-${o}`]||{};
+  for(const k of [a,PAL[a]])if(k&&k in B)return B[k];
+  return (a&&(PP.med[a]||PP.med[PAL[a]]))||B['']||[50,null,1]}
+const pL=(o,d)=>{const r=`${o}-${d}`;return D.direct[r]||PP.legs[r]||LEGS[r]};
+// günstigster Nonstop-Flug des Tages für die ganze Gruppe, Koffer eingerechnet
+function pFly(o,d,day,F){const v=pL(o,d)?.[day];if(!v?.[0])return null;let b=null;
+  for(const f of v[2]?.length?v[2]:[[v[0],'','','','',0]]){const g=F.bag?pBagOf(o,d,f[1]):[0,null];if(!g)continue;
+    const c=f[0]*F.pax+g[0]*F.bag;if(!b||c<b.c)b={c,t:'f',o,d,day,p:f[0],fee:g[0],kg:g[1],al:f[1],dep:f[3],arr:f[4],age:v[1]}}
+  return b}
+// einmal umsteigen, Ankunft am selben Tag
+function pUmst(o,d,day,F){const x=F.um&&PP.umst[`${o}-${d}`]?.[day];if(!x)return null;const [p,fee,via,a,dep,arr,sep,age]=x;
+  return {c:(p-fee)*F.pax+fee*F.bag,t:'u',o,d,day,p:p-fee,fee,via,al:a,dep,arr,sep,age}}
+const pMin=(...xs)=>xs.reduce((b,x)=>x&&(!b||x.c<b.c)?x:b,null);
+function pTop(l,x,k=6){const i=l.findIndex(y=>y.st===x.st&&y.end===x.end);if(i>=0){if(l[i].c<=x.c)return;l.splice(i,1)}
+  if(l.length>=k&&x.c>=l[l.length-1].c)return;l.push(x);l.sort((p,q)=>p.c-q.c);if(l.length>k)l.length=k}
+// Alle Reisen einer Gruppe von Heimatflughäfen → [{n: Zeile, r: Region, top: günstigste Reisen}]
+function pCalc(F,homes,cities){
+  const G=D.dest,days=[];for(let d=F.from;d<=F.to;d=add(d,1))days.push(d);
+  const one=(f,dir,day)=>{const x=pMin(...homes.map(h=>dir==='out'?f(h,G,day,F):f(G,h,day,F)));return x&&{c:x.c,parts:[x],st:day,end:day}};
+  const o0={},oU={},r0={},rU={},oB={},rB={};
+  for(const d of days){o0[d]=one(pFly,'out',d);oU[d]=one(pUmst,'out',d);r0[d]=one(pFly,'ret',d);rU[d]=one(pUmst,'ret',d);oB[d]=pMin(o0[d],oU[d]);rB[d]=pMin(r0[d],rU[d])}
+  const join=(top,A,B)=>{for(const a of days){const x=A[a];if(!x)continue;
+    for(let n=F.min;n<=F.max;n++){const b=add(a,n);if(b>F.to)break;const y=B[b];if(!y||y.end>F.to)continue;pTop(top,{c:x.c+y.c,x,y,a,b,n,st:x.st,end:y.end})}}return top};
+  // Flug, n Nächte in der Stadt, weiterer Flug; Schlüssel = Tag auf Gran Canaria
+  const stop=(city,dir,A,B)=>{const S={},m1={},m2={};
+    const f1=d=>d in m1?m1[d]:m1[d]=pMin(...A.map(([o,z])=>pFly(o,z,d,F))),f2=d=>d in m2?m2[d]:m2[d]=pMin(...B.map(([o,z])=>pFly(o,z,d,F)));
+    for(const d1 of days){const p=f1(d1);if(!p)continue;
+      for(let n=F.n0;n<=F.n1;n++){const d2=add(d1,n);if(d2>F.to)break;const q=f2(d2);if(!q)continue;
+        const k=dir==='out'?d2:d1,c=p.c+q.c;if(!S[k]||c<S[k].c)S[k]={c,parts:[p,q],st:d1,end:d2,stop:{city,n,day:d1}}}}
+    return S};
+  const R=[{k:'0',n:'Direktflug',sub:'ohne Stopp',top:join([],o0,r0)}];
+  if(F.um)R.push({k:'1',n:'Einmal umsteigen',sub:'Ankunft am selben Tag',top:join(join([],oU,rB),oB,rU)});
+  for(const X of cities){const top=[];
+    if(F.side!=='ret'&&X.o1.length&&X.o2.length)join(top,stop(X.n,'out',X.o1,X.o2.map(a=>[a,G])),rB);
+    if(F.side!=='out'&&X.r1.length&&X.r2.length)join(top,oB,stop(X.n,'ret',X.r1.map(a=>[G,a]),X.r2));
+    if(top.length)R.push({k:X.n,n:X.n,sub:X.r,top,city:1})}
+  return R}
+const pF=()=>{const [n0,n1]=$('#pSN').value.split('-').map(Number);
+  return {from:$('#pFrom').value,to:$('#pTo').value,min:Math.max(1,+$('#pMin').value||1),max:Math.max(1,+$('#pMax').value||1),pax:+$('#pPax').value||1,bag:+$('#pBag').value||0,
+    haj:$('#pHAJ').checked,ham:$('#pHAM').checked,lbc:$('#pLBC').checked,um:$('#pUm').checked,sn:$('#pSN').value,n0,n1,side:pSide}};
+function pBagOpts(){const n=+$('#pPax').value||1,s=$('#pBag'),v=s.options.length?+s.value:store.get('papa',{}).bag??n;
+  s.innerHTML=[...Array(n+1).keys()].map(i=>`<option value="${i}">${i||'ohne'}</option>`).join('');s.value=Math.min(v,n)}
+const dd=s=>fD(s).replace(/^\S+ /,''), pWho=F=>`${nP(F.pax)} ${F.bag?`mit ${F.bag} ${F.bag>1?'Koffern':'Koffer'}`:'ohne Koffer'}`;
+const pHome=c=>c===D.car?'Hannover':city(c);
+function pEdge(p,F){const u=p.t==='u',nt=p.arr&&p.dep&&p.arr<p.dep?' (+1 Tag)':'',tm=p.dep?` ${esc(p.dep)}–${esc(p.arr||'')}${nt}`:'';
+  const who=p.al?`<b>${esc(p.al.split('+').map(al).join(' + '))}</b>${tm}`:'Uhrzeit im Link';
+  return `<li class="edge"><span><span class="mode">Flug</span>${fD(p.day)} · ${esc(p.o)}→${esc(p.d)}<br>${who}${u?`<br>umsteigen in ${esc(city(p.via))}, ${p.sep?'getrennte Tickets':'ein Ticket'}`:''}${F.bag?`<br>${F.bag} Koffer${p.kg?p.kg<20?`, <b>nur bis ${p.kg} kg</b>`:` bis ${p.kg} kg`:''}${p.fee?'':' im Preis'}`:''}</span>
+    <span class="pp" style="text-align:right">${fP(p.p*F.pax)}${F.bag&&p.fee?`<span class="bag">+ ${fP(p.fee*F.bag)}</span>`:''}</span><a href="${gLink([p.o],[p.d],p.day,F.pax,!u)}" target="_blank" rel="noopener" aria-label="Bei Google Flights prüfen">↗</a></li>`}
+function pTrip(t,F,dir){const P=[...t.x.parts,...t.y.parts],fl=P.reduce((a,p)=>a+p.p*F.pax,0),bg=P.reduce((a,p)=>a+p.fee*F.bag,0),h0=P[0].o,z=P[P.length-1],h1=z.d;
+  const node=(n,s,c='')=>`<li class="node ${c}">${esc(n)}${s?` <span>· ${s}</span>`:''}</li>`;
+  const st=x=>x.stop?node(x.stop.city,nN(x.stop.n))+(HUBN[x.stop.city]?`<li class="edge"><span><span class="mode stay">Unterkunft</span>nicht eingerechnet</span><span></span><a href="#unterkunft/${encodeURIComponent(x.stop.city)}/${x.stop.day}/${x.stop.n}" aria-label="Unterkünfte in ${esc(x.stop.city)} ansehen">→</a></li>`:''):'';
+  const at=z.arr?`gegen ${esc(z.arr)} Uhr`:'';
+  let li=node(pHome(h0),h0===D.car?'Auto abstellen':'')+pEdge(t.x.parts[0],F)+st(t.x)+(t.x.parts[1]?pEdge(t.x.parts[1],F):'')+node('Gran Canaria',nN(t.n),'gc')
+    +pEdge(t.y.parts[0],F)+st(t.y)+(t.y.parts[1]?pEdge(t.y.parts[1],F):'')+node(pHome(h1),h1===D.car?`${at?at+' ':''}zurück beim Auto`:`Abholung${at?' '+at:''}`);
+  const df=dir?t.c-dir.c:0,old=Math.max(...P.map(p=>p.age||0));
+  return `<div class="hd"><div><b>${fD(t.st)} – ${fD(t.end)}</b> · ${diff(t.st,t.end)+1} Tage</div><div style="text-align:right;white-space:nowrap"><span class="price">${fP(t.c)}</span><div class="mini">${F.pax>1?`${fP(t.c/F.pax)} p. P.`:''}</div></div></div>
+    <div class="mini">Flüge ${fP(fl)}${F.bag?` + Koffer ca. ${fP(bg)}`:''} für ${pWho(F)}${Math.abs(df)>=1?` · <b>${fP(Math.abs(df))} ${df<0?'günstiger':'teurer'} als direkt</b>`:''}</div>
+    <ol class="tl">${li}</ol><div class="mini">Preise zuletzt geprüft: ${fAge(old)}${P.length>2?' (ältester Flug)':''}</div>`}
+async function renderPapa(){
+  $$('#pSide button').forEach(b=>b.classList.toggle('on',b.dataset.v===pSide));
+  const F=pF(),R=$('#pRes');store.set('papa',F);store.set('pside',pSide);
+  if(!F.from||!F.to||F.to<=F.from){R.innerHTML='<div class="empty">Zeitraum wählen.</div>';return}
+  if(!F.haj&&!F.ham&&!F.lbc){R.innerHTML='<div class="empty">Bitte mindestens einen Flughafen auswählen.</div>';$('#pInfo').textContent='';return}
+  if(!PP){$('#pInfo').textContent='Lade Preise …';if(!await getPapa()){$('#pInfo').textContent='Die Preise konnten nicht geladen werden. Bitte die Seite neu laden.';return}}
+  const ab=[F.ham&&D.home,F.lbc&&'LBC'].filter(Boolean),cols=[];
+  if(F.haj)cols.push({h:'Hannover',s:'Auto steht dort',rows:pCalc(F,[D.car],PP.hubs.map(h=>({n:h.n,r:h.r,o1:h.o1.map(a=>[D.car,a]),o2:h.o2,r1:h.r1,r2:h.r2.map(a=>[a,D.car])})))});
+  if(ab.length)cols.push({h:ab.map(city).join('/'),s:'Abholung',rows:pCalc(F,ab,D.hubs.filter(h=>h.name!=='Hannover').map(h=>({n:h.name,r:h.region,o1:h.out_in.filter(x=>ab.includes(x[0])),o2:h.out_out,r1:h.ret_in,r2:h.ret_out.filter(x=>ab.includes(x[1]))})))});
+  const rows=new Map();cols.forEach((c,i)=>c.rows.forEach(r=>{const x=rows.get(r.k)||{k:r.k,n:r.n,sub:r.sub,city:r.city,t:[]};x.t[i]=r.top;rows.set(r.k,x)}));
+  const low=r=>Math.min(...cols.map((_,i)=>r.t[i]?.[0]?.c??1e9)),all=[...rows.values()];
+  const base=all.filter(r=>!r.city),cs=all.filter(r=>r.city&&low(r)<1e9).sort((a,b)=>low(a)-low(b)),L=[...base,...cs];
+  const best=Math.min(...L.map(low));
+  if(best===1e9){$('#pInfo').textContent='';R.innerHTML=`<div class="empty">${F.lbc&&!F.ham&&!F.haj&&!F.um?'Ab Lübeck gibt es keinen Direktflug nach Gran Canaria. Bitte Hamburg dazunehmen oder Umsteigen erlauben.':'Für diesen Zeitraum gibt es keine passende Reise im Datenbestand. Zeitraum oder Nächte größer wählen.'}</div>`;return}
+  if(!pSel||pSel.k&&!L.find(r=>r.k===pSel.k)?.t[pSel.i]?.[pSel.j]){const r=L.find(r=>low(r)===best);pSel={k:r.k,i:cols.findIndex((_,i)=>r.t[i]?.[0]?.c===best),j:0}}
+  const say=(r,w)=>{if(!r||low(r)===1e9)return '';const i=cols.findIndex((_,i)=>r.t[i]?.[0]?.c===low(r)),t=r.t[i][0];return `${w} ab <b>${fP(t.c)}</b> (${r.city?esc(r.n)+', ':''}ab ${pHome(t.x.parts[0].o)})`};
+  $('#pHead').textContent=`Günstigste Reisen für ${pWho(F)}`;
+  $('#pInfo').innerHTML=[say(base[0],'Direkt'),say(base[1],'Einmal umsteigen'),say(cs[0],'Stopp in einer Stadt')].filter(Boolean).join(' · ')+'. Preis antippen für die ganze Reise.';
+  const show=pAll?cs:cs.slice(0,12);if(pSel.k&&!base.concat(show).some(r=>r.k===pSel.k))show.push(L.find(r=>r.k===pSel.k));
+  const row=r=>{const s=pSel.k===r.k;return `<div class="pg" style="--n:${cols.length}"><div><b>${esc(r.n)}</b><div class="mini">${esc(r.sub||'')}</div></div>`+
+    cols.map((_,i)=>{const t=r.t[i]?.[0];return t?`<button type="button" data-k="${esc(r.k)}" data-i="${i}" aria-expanded="${s&&pSel.i===i}" class="${s&&pSel.i===i?'on':''}${low(r)===best&&t.c===best?' best':''}"><b>${fP(t.c)}</b><small>${dd(t.st)}–${dd(t.end)}</small></button>`:'<div class="no">–</div>'}).join('')+'</div>'+
+    (s?`<div class="pd">${pTrip(r.t[pSel.i][pSel.j],F,base[0]?.t[pSel.i]?.[0]&&r.k!=='0'?base[0].t[pSel.i][0]:null)}${r.t[pSel.i].length>1?`<div class="mini" style="margin-top:8px">Weitere Termine</div><div class="alt">${r.t[pSel.i].map((t,j)=>`<button type="button" data-j="${j}" class="${j===pSel.j?'on':''}">${fP(t.c)}<small>${dd(t.st)}–${dd(t.end)}</small></button>`).join('')}</div>`:''}</div>`:'')};
+  R.innerHTML=`<div class="pg h" style="--n:${cols.length}"><div></div>${cols.map(c=>`<div style="text-align:center"><b>${esc(c.h).replace('/','/<wbr>')}</b>${esc(c.s)}</div>`).join('')}</div>`+base.map(row).join('')+
+    (cs.length?`<h3 style="margin:16px 0 6px">Stopp in einer Stadt <span class="mini">· ${F.n0}–${F.n1} Nächte</span></h3>`+show.map(row).join(''):'<p class="mini">Mit Stopp in einer Stadt gibt es in diesem Zeitraum nichts Passendes.</p>')+
+    (cs.length>12?`<button type="button" class="btn ghost" id="pMore" style="margin-top:8px">${pAll?'Weniger zeigen':`Alle ${cs.length} Städte zeigen`}</button>`:'')}
+$('#pForm').addEventListener('change',e=>{if(e.target.id==='pPax')pBagOpts();pSel=null;clearTimeout(pT);pT=setTimeout(renderPapa,150)});
+$('#pSide').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pSide=b.dataset.v;pSel=null;renderPapa()});
+$('#pRes').addEventListener('click',e=>{const m=e.target.closest('#pMore'),j=e.target.closest('[data-j]'),b=e.target.closest('[data-k]');
+  if(m){pAll=!pAll;renderPapa()}else if(j){pSel.j=+j.dataset.j;renderPapa()}
+  else if(b){const s={k:b.dataset.k,i:+b.dataset.i,j:0};pSel=pSel.k===s.k&&pSel.i===s.i?{}:s;renderPapa()}});
+
 // ---------- Info ----------
 function renderInfo(){
   const c=D.curve, L=Math.min(180,c.normal.length-1), base=(f,i)=>(Math.exp(f[i]-f[L])-1)*100;
@@ -1344,7 +1493,7 @@ function renderInfo(){
     ['Google direkt vom Server (GitHub)','alles','bei jedem Radar-Lauf versucht',H.gok,src.outage_since?`<i class="dot r"></i>gesperrt seit ${fTs(src.outage_since).replace(/ \d\d:\d\d Uhr/,'')} – deshalb der Browser-Sammler`:'<i class="dot g"></i>liefert'],
     ['Aviasales','alle Strecken – Lückenfüller, oft ungenau','bei jedem Radar-Lauf',H.last_px?.a,tp?`<i class="dot g"></i>${tp.calls} Abrufe im letzten Lauf`:'–'],
     ['Ryanair','Ryanair-Flüge','1× täglich',ry?.ts,ry?`<i class="dot ${ry.ok?'g':'y'}"></i>${ry.ok}/${ry.calls} Abrufe ok`:'–'],
-    ['Kiwi.com (Reisebüro, unabhängig von Google)','Hamburg ⇄ Gran Canaria – zum Vergleich; Zwischenstopps als Lückenfüller, wo Google fehlt oder älter als 3 Tage ist (Last Minute: 1 Tag)','alle 12 Std. bzw. alle 2–7 Tage',H.last_px?.k,H.kiwi?`<i class="dot ${H.kiwi.stopped?'y':'g'}"></i>${H.kiwi.stopped?`pausiert (${esc(H.kiwi.stopped)})`:`${H.kiwi.calls} Abrufe, ${H.kiwi.days.toLocaleString('de-DE')} Tagespreise`}`:'–'],
+    ['Kiwi.com (Reisebüro, unabhängig von Google)','Hamburg ⇄ Gran Canaria – zum Vergleich; Zwischenstopps als Lückenfüller, wo Google fehlt oder älter als 3 Tage ist (Last Minute: 1 Tag); Papa-Zwischenstopp: Flüge ab Hannover, Koffer, Umsteigen','alle 12 Std. bzw. alle 2–7 Tage',H.last_px?.k,H.kiwi?`<i class="dot ${H.kiwi.stopped?'y':'g'}"></i>${H.kiwi.stopped?`pausiert (${esc(H.kiwi.stopped)})`:`${H.kiwi.calls} Abrufe, ${H.kiwi.days.toLocaleString('de-DE')} Tagespreise`}`:'–'],
     ['Radar-Läufe (GitHub)','rechnet alles neu, baut diese Seite','geplant alle 4 Std. – GitHub lässt manche ausfallen',H.last,`<i class="dot ${H.runs24?'g':'y'}"></i>${H.runs24||0} Läufe in 24 Std.`]];
   $('#dsSrc').innerHTML=rows.map(([a,b,c,t,z])=>`<div><b>${a}</b><div class="mini">liefert: ${b} · ${c}</div><div>zuletzt: ${t?`${fTs(t)} (${fAgo(t)})`:'–'} · ${z}</div></div>`).join('');
 }
@@ -1374,14 +1523,14 @@ function header(){
 }
 function route(){
   const [v,a,b,c]=(location.hash.slice(1)||'start').split('/');
-  view=['start','termin','flexibel','lastminute','multi','unterkunft','stopps','info'].includes(v)?v:'start';
-  $$('#tabs a').forEach(x=>x.classList.toggle('on',x.getAttribute('href')==='#'+view));
+  view=['start','termin','flexibel','lastminute','multi','unterkunft','stopps','papa','info'].includes(v)?v:'start';
+  $$('#tabs a').forEach(x=>{const on=x.getAttribute('href')==='#'+view;x.classList.toggle('on',on);if(on){const T=$('#tabs');T.scrollLeft=x.offsetLeft-T.offsetLeft-(T.clientWidth-x.offsetWidth)/2}});
   $$('section.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+view));
   document.body.classList.toggle('compact',view!=='start');
   if(view==='termin'){if(a!==undefined)$('#tOut').value=a||'';if(b!==undefined)$('#tRet').value=b||'';renderTermin()}
   else if(view==='lastminute')renderLM();
   else if(view==='unterkunft'){if(a){$('#uCity').value=decodeURIComponent(a);if(!$('#uCity').value)$('#uCity').value='*'}if(b)$('#uFrom').value=b;if(c)$('#uN').value=c;renderStay()}
-  else if(view==='flexibel')renderFlex();else if(view==='multi')renderMulti();else if(view==='stopps')renderStops();else if(view==='info')renderInfo();else renderStart();
+  else if(view==='flexibel')renderFlex();else if(view==='multi')renderMulti();else if(view==='stopps')renderStops();else if(view==='papa')renderPapa();else if(view==='info')renderInfo();else renderStart();
   if(a!==undefined)scrollTo({top:document.querySelector('nav').offsetTop})
 }
 addEventListener('hashchange',route);
@@ -1395,7 +1544,7 @@ fetch('data/core.json',NC).then(r=>r.json()).then(j=>{
   for(const h of D.hubs){HUBN[h.name]=h;for(const a of h.airports)HUB[a]=h.name}
   for(const [a,b,mode,min,lo,hi,url] of D.ground||[]){(GN[a]??=[]).push({to:b,mode,min,lo,hi,url});(GN[b]??=[]).push({to:a,mode,min,lo,hi,url})}
   for(const h of [...D.holidays].sort((x,y)=>(x.reg==='DE-SH'?0:1)-(y.reg==='DE-SH'?0:1))){let d=h.from;while(d<=h.to){if(!HOL.has(d))HOL.set(d,`${h.name}${h.reg&&h.reg!=='DE'&&h.reg!=='DE-SH'?' ('+h.reg.slice(3)+')':''}`);d=add(d,1)}}
-  [$('#tPax'),$('#fPax'),$('#mPax'),$('#uPax'),$('#lmPax')].forEach(paxOpts);
+  [$('#tPax'),$('#fPax'),$('#mPax'),$('#uPax'),$('#lmPax'),$('#pPax')].forEach(paxOpts);
   const pax=store.get('pax',2),T=store.get('termin',{}),F=store.get('flex',{});
   {const L=store.get('lm',{});if(L.n)$('#lmDays').value=L.n;$('#lmPax').value=L.pax||pax;$('#lmDT').checked=!!L.dt}
   $('#tPax').value=T.pax||pax;$('#fPax').value=F.pax||pax;
@@ -1411,6 +1560,11 @@ fetch('data/core.json',NC).then(r=>r.json()).then(j=>{
   for(const k of ['lbc','ground'])if(MM[k]!=null)$('#m'+k[0].toUpperCase()+k.slice(1)).checked=MM[k];
   if(MM.stay!=null)$('#mStay').value=MM.stay;if(MM.free1!=null)$('#mFree1').checked=MM.free1;
   mChips();dChips();renderSlots();
+  const PA=store.get('papa',{});
+  $('#pFrom').value=PA.from&&PA.from>D.today?PA.from:add(D.today,14);$('#pTo').value=PA.to&&PA.to>D.today?PA.to:add(D.today,120);
+  $('#pPax').value=PA.pax||2;for(const k of ['min','max'])if(PA[k])$('#p'+k[0].toUpperCase()+k.slice(1)).value=PA[k];
+  for(const [k,i] of [['haj','pHAJ'],['ham','pHAM'],['lbc','pLBC'],['um','pUm']])if(PA[k]!=null)$('#'+i).checked=PA[k];
+  if(PA.sn)$('#pSN').value=PA.sn;pBagOpts();
   const UU=store.get('stay',{});$('#uCity').innerHTML=uCityOpts();$('#uCity').value=UU.c||'*';if(!$('#uCity').value)$('#uCity').value='*';
   $('#uFrom').value=UU.d&&UU.d>D.today?UU.d:add(D.today,30);$('#uN').value=UU.n||2;$('#uPax').value=UU.pax||pax;
   $('#sFrom').value=add(D.today,1);$('#sTo').value=add(D.today,120);

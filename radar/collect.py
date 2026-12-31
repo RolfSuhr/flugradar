@@ -161,7 +161,7 @@ def main():
             return
         if a.only_kiwi:
             stats["mode"] = "kiwi"
-            kiwi.legs(st, sorted(plan.sam_groups(G, hubs)[1]), rows, ts, today, stats)
+            kiwi.legs(st, sorted(plan.sam_groups(G, hubs)[1]), rows, ts, today, stats, routes.papa_pairs(routes.papa(sub)))
             print(f"[kiwi] Teilstrecken {stats.get('kiwi_legs')}")
             return
         q, due = plan.queue(G, st.px, today, now, a.budget)
@@ -206,8 +206,8 @@ def main():
         except Exception as e:
             stats["kiwi"] = {"stopped": f"{type(e).__name__}: {e}"[:160]}
         print(f"[kiwi] {stats.get('kiwi')}")
-        try:                                                     # Teilstrecken der Zwischenstopps
-            kiwi.legs(st, sorted(plan.sam_groups(G, hubs)[1]), rows, ts, today, stats)
+        try:                                                     # Teilstrecken der Zwischenstopps, Papa-Reiter (Hannover, Koffer, Umsteigen)
+            kiwi.legs(st, sorted(plan.sam_groups(G, hubs)[1]), rows, ts, today, stats, routes.papa_pairs(routes.papa(sub)))
         except Exception as e:
             stats["kiwi_legs"] = {"stopped": f"{type(e).__name__}: {e}"[:160]}
         print(f"[kiwi] Teilstrecken {stats.get('kiwi_legs')}")

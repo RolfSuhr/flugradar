@@ -15,7 +15,7 @@ AL = {  # Anzeigenamen (Google/fli-Namen teils veraltet, z. B. DI = Marabu)
     "AF": "Air France", "LH": "Lufthansa", "4Y": "Discover", "OS": "Austrian", "LX": "Swiss", "WK": "Edelweiss",
     "LG": "Luxair", "SN": "Brussels Airlines", "NO": "Neos", "BT": "airBaltic", "QS": "Smartwings",
     "AZ": "ITA Airways", "V7": "Volotea", "PM": "Canaryfly", "XQ": "SunExpress", "WF": "Widerøe",
-    "XC": "Corendon", "2W": "World2Fly", "EN": "Air Dolomiti", "VL": "Lufthansa City", "2L": "Helvetic",
+    "XC": "Corendon", "XR": "Corendon", "CD": "Corendon", "BY": "TUI Airways", "RC": "Atlantic Airways", "SR": "Sundair", "W9": "Wizz Air", "2W": "World2Fly", "EN": "Air Dolomiti", "VL": "Lufthansa City", "2L": "Helvetic",
 }
 
 
@@ -47,13 +47,14 @@ def _merged(e, now=None, after=KIWI_AFTER):
     ts = max(t for t in (tg, r[0] if r else None) if t) if (tg or r) else None
     k = e.get("k")
     if now and k and k[1] and (tg is None or (k[0] > tg and _age_h(tg, now) > after * 24)):
-        p = k[1][0][0]                                         # Lückenfüller Kiwi: Flugdetails vom alten Fund, wenn der Preis passt
+        p = k[1][0][0]                                         # Lückenfüller Kiwi: eigene Flugdetails (Strecken ab Hannover), sonst vom alten Fund, wenn der Preis passt
+        own = [list(x) for x in k[1]] if k[1][0][1] else None
         m = min((f for f in fl if f[1] and abs(f[0] - p) <= max(8, 0.1 * p)), key=lambda f: abs(f[0] - p), default=None)
         fr = [x for x in fl if x[1] == "FR" and r and r[1] and _age_h(r[0], now) <= after * 24]
         if fr and fr[0][0] <= p + 2:
             fl, src = fr, "g"
         else:
-            fl, src = [[p, *(m[1:] if m else ["", "", "", "", 0, ""])]] + [x for x in fr if x is not m], "k"
+            fl, src = (own or [[p, *(m[1:] if m else ["", "", "", "", 0, ""])]]) + [x for x in fr if x is not m], "k"
         ts = max(k[0], ts or "")
     fl.sort(key=lambda x: x[0])
     return fl, ts, src
@@ -172,6 +173,9 @@ def main():
     # Zwischenstopp-Strecken (nur das Nötigste)
     legs = {r: {day: [v[0], v[1], [x[:6] for x in v[2][:4]], v[3]] for day, v in days.items()}   # bis 4 Flüge mit Dauer (Flugsuche)
             for r, days in cur.items() if r not in direct}
+    GR = plan.groups(hubs, sub)
+    SG, need = plan.sam_groups(GR, hubs)
+    papa = _papa(st, sub, legs, need, now, names)         # Papa-Reiter: Strecken nur ab/nach Hannover wandern in eine eigene Datei
 
     # Preisverlauf je Abflugmonat (wird bei Bedarf nachgeladen)
     for r in direct:
@@ -184,7 +188,7 @@ def main():
 
     ins = _insights(D, legs, hubs, hol, today)
     runs = read_runs(store, 40)
-    GR, sdone = plan.groups(hubs, sub), st.flags.get("serp", {}).get("done", {})
+    sdone = st.flags.get("serp", {}).get("done", {})
     last_px = {}
     for e in st.px.values():                                  # letzte neue Daten je Quelle
         for k in ("g", "s", "b", "a", "r", "k"):
@@ -192,7 +196,7 @@ def main():
                 last_px[k] = x[0]
     core = {
         "generated": now.strftime("%Y-%m-%dT%H:%MZ"), "today": today.isoformat(),
-        "home": C.HOME, "alt": C.ALT_HOME, "dest": C.DEST, "nights": C.NIGHTS,
+        "home": C.HOME, "alt": C.ALT_HOME, "car": C.CAR, "dest": C.DEST, "nights": C.NIGHTS,
         "horizon": {"direct": C.H_DIRECT, "ret": C.H_RET, "out": C.H_OUT},
         "airports": {k: v for k, v in sub["ap"].items()}, "airlines": names, "hubs": hubs, "holidays": hol,
         "direct": D, "insights": ins, "health": {**_health(runs, D, legs, now), "stays": _stays_health(store), "sdiag": _sdiag(store, now),
@@ -220,8 +224,8 @@ def main():
     }
     (out / "data" / "core.json").write_text(json.dumps(core, ensure_ascii=False, separators=(",", ":")))
     (out / "data" / "legs.json").write_text(json.dumps(legs, separators=(",", ":")))
+    (out / "data" / "papa.json").write_text(json.dumps(papa, ensure_ascii=False, separators=(",", ":")))
     # Auftragsliste für den Browser-Sammler (lädt Google-Suchseiten ohne Tab, Zwischenstopps zuerst)
-    SG, need = plan.sam_groups(GR, hubs)
     sj = plan.sam_jobs(SG, st.px, today, now, sdone, need)
     (out / "data" / "sammler_jobs.json").write_text(json.dumps({"v": 1, "at": now.strftime("%Y-%m-%dT%H:%MZ"), "jobs": sj},
                                                                separators=(",", ":")))
@@ -238,6 +242,23 @@ def main():
     page.write_text(page.read_text().replace("__BUILD__", now.strftime("%Y-%m-%dT%H:%MZ")))
     print(f"[build] direkt: {sum(len(v) for v in D.values())} Tage, Strecken: {len(legs)}, "
           f"Lernpaare: {curve['pairs']}, Lernstand: {curve['learn']}")
+
+
+def _papa(st, sub, legs, need, now, names):
+    """Daten nur für den Papa-Reiter. Entfernt aus `legs`, was kein anderer Reiter kennt (sonst kämen dort Flüge ab Hannover dazu).
+    hubs: Städte mit Flügen ab/nach Hannover · legs: diese Strecken · bag: Kofferpreis je Strecke und Airline [€, kg]
+    umst: einmal umsteigen je Strecke und Tag [Preis mit 1 Koffer, davon Koffer, über, Airlines, ab, an, getrennte Tickets, Alter in Std.]"""
+    P = routes.papa(sub)
+    only = {f"{o}-{d}" for o, d in routes.papa_pairs(P) - need}
+    u = {}
+    for key, e in st.px.items():
+        if (x := e.get("u")) and x[1]:
+            r, day = key.split("|")
+            u.setdefault(r, {})[day] = [*x[1], _age_h(x[0], now)]
+            for al in x[1][3].split("+"):
+                names.setdefault(al, AL.get(al) or al)
+    return {"hubs": P, "legs": {r: legs.pop(r) for r in sorted(only) if r in legs},
+            "bag": {r: b["a"] for r, b in sorted(st.flags.get("bags", {}).items()) if b.get("a")}, "umst": u}
 
 
 def _stays(store, today):

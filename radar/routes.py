@@ -26,6 +26,7 @@ DE_NAME = {
     "Wroclaw": "Breslau", "Poznan": "Posen", "Katowice": "Kattowitz", "Lubeck": "Lübeck", "Muenster": "Münster",
     "Saarbrucken": "Saarbrücken", "Tenerife": "Teneriffa", "Las Palmas": "Gran Canaria", "Mahon": "Menorca",
     "Valverde": "El Hierro", "San Sebastian De La Gomera": "La Gomera", "Westerland": "Sylt", "Moscow": "Moskau",
+    "Faroe Islands": "Färöer", "Lamezia-Terme": "Lamezia Terme", "Sal": "Sal (Kapverden)",
     "Thessaloniki": "Thessaloniki", "Heraklion": "Heraklion", "Chania": "Chania", "Kos": "Kos", "Zakynthos": "Zakynthos",
 }
 CANARY = {"ACE", "FUE", "TFS", "TFN", "SPC", "VDE", "GMZ"}
@@ -38,8 +39,8 @@ REGIONS = [  # Reihenfolge = Anzeige
 
 
 def _subset(data):
-    """Nur die Strecken von/nach LPA, HAM, LBC behalten."""
-    keys = {C.HOME, C.DEST, *C.ALT_HOME, *C.HOPS}
+    """Nur die Strecken von/nach LPA, HAM, LBC, HAJ behalten."""
+    keys = {C.HOME, C.DEST, C.CAR, *C.ALT_HOME, *C.HOPS}
     out = {k: {} for k in keys}
     inb = {k: {} for k in keys}
     for a, info in data.items():
@@ -61,7 +62,7 @@ def _subset(data):
     fix = {"LBC": "Lübeck"}               # Datensatz zählt Lübeck zu Hamburg
     allap = sorted([a, fix.get(a) or DE_NAME.get(v.get("city_name") or a, v.get("city_name") or a), v.get("name") or a, v.get("country_code") or ""]
                    for a, v in data.items() if v.get("routes") and len(a) == 3)
-    return {"v": 3, "fetched": int(time.time()), "out": out, "in": inb, "ap": ap, "all": allap}
+    return {"v": 4, "fetched": int(time.time()), "out": out, "in": inb, "ap": ap, "all": allap}
 
 
 def load(store: Path):
@@ -69,7 +70,7 @@ def load(store: Path):
     p = store / "meta" / "routes.json"
     if p.exists():
         sub = json.loads(p.read_text())
-        if sub.get("v") == 3 and set(C.HOPS) <= set(sub["out"]) and time.time() - sub["fetched"] < C.ROUTES_MAX_AGE_D * 86400:
+        if sub.get("v") == 4 and {C.CAR, *C.HOPS} <= set(sub["out"]) and time.time() - sub["fetched"] < C.ROUTES_MAX_AGE_D * 86400:
             return sub
     try:
         sub = _subset(get_json(C.ROUTES_URL, timeout=120))
@@ -111,6 +112,37 @@ def hops(sub, hs):
         res[s_] = {"to": sorted(a for a in aps if a != s_ and a in sub["in"].get(s_, {})),     # X → Zweitziel
                    "from": sorted(a for a in aps if a != s_ and a in sub["out"].get(s_, {}))}  # Zweitziel → X
     return res
+
+
+def papa(sub):
+    """Papa-Reiter: Stopp-Städte mit Flügen ab und nach Hannover (Auto steht dort), nur Flug. Je Stadt die Flughäfen:
+    o1 Hannover → Stadt, o2 Stadt → Gran Canaria, r1 Gran Canaria → Stadt, r2 Stadt → Hannover (leer = Richtung geht nicht)."""
+    out, inb, ap, car, dest = sub["out"], sub["in"], sub["ap"], C.CAR, C.DEST
+    c = {}
+    for a in {*out.get(car, {}), *inb.get(car, {})} - {car, dest, C.HOME, *C.ALT_HOME}:
+        c.setdefault(city_of(a, ap), set()).add(a)
+    for a in {*out[dest], *inb[dest]} - {car, dest, C.HOME, *C.ALT_HOME}:
+        if city_of(a, ap) in c:
+            c[city_of(a, ap)].add(a)
+    res = []
+    for city, aps in sorted(c.items()):
+        h = {"o1": sorted(a for a in aps if a in out[car]), "o2": sorted(a for a in aps if a in inb[dest]),
+             "r1": sorted(a for a in aps if a in out[dest]), "r2": sorted(a for a in aps if a in inb[car])}
+        if not (h["o1"] and h["o2"]):
+            h["o1"] = h["o2"] = []
+        if not (h["r1"] and h["r2"]):
+            h["r1"] = h["r2"] = []
+        if h["o1"] or h["r1"]:
+            res.append({"n": city, "r": region_of(ap.get(sorted(aps)[0], {}).get("cc", ""), aps, city), **h})
+    return res
+
+
+def papa_pairs(P):
+    """Teilstrecken des Papa-Reiters ab/nach Hannover samt Anschluss Gran Canaria."""
+    x = {(C.CAR, C.DEST), (C.DEST, C.CAR)}
+    for h in P:
+        x |= {(C.CAR, a) for a in h["o1"]} | {(a, C.DEST) for a in h["o2"]} | {(C.DEST, a) for a in h["r1"]} | {(a, C.CAR) for a in h["r2"]}
+    return x
 
 
 def hubs(sub):
