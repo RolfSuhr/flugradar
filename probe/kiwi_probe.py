@@ -77,42 +77,51 @@ def offers(o, d, a, b, limit, api, hold=(0,), sort="PRICE"):
     return g.get("itineraries") or [], f"{time.time() - t - 1:.1f} s, {len(json.dumps(j)) // 1024} KB"
 
 
-print("== 5. Eine Abfrage = alle Flüge eines Monats? (Zahl der Angebote, Tage mit Angebot gegenüber Kalender)")
-for r in ("HAJ-LPA", "HAJ-AGP", "BCN-LPA", "HAM-PMI"):
+Q2 = QO.replace("... on ItineraryOneWay { price", "... on ItineraryOneWay { travelHack { isTrueHiddenCity isVirtualInterlining isThrowawayTicket } price")
+EETZ = {"LPA": 0, "TFS": 0, "TFN": 0, "ACE": 0, "FUE": 0, "FNC": 0, "LIS": 0, "OPO": 0, "FAO": 0, "STN": 0, "LGW": 0, "LHR": 0, "LTN": 0, "DUB": 0, "MAN": 0, "EDI": 0, "BRS": 0, "BHX": 0, "GLA": 0}
+
+
+def tot(sg):
+    f = lambda t: time.mktime(time.strptime(t[:16], "%Y-%m-%dT%H:%M")) / 60
+    a, b = sg[0]["source"], sg[-1]["destination"]
+    return round(f(b["localTime"]) - f(a["localTime"]) - 60 * (EETZ.get(b["station"]["code"], 1) - EETZ.get(a["station"]["code"], 1)))
+
+
+print("== 8. Einmal umsteigen (höchstens 1 Stopp), Preis inkl. 1 Koffer, 10-Tage-Fenster")
+ok = Q2
+for r in ("HAJ-LPA", "LPA-HAJ", "HAM-LPA", "LPA-HAM", "LBC-LPA", "LPA-LBC"):
     o, d = r.split("-")
-    cal = graph(o, d, A, B, True)
-    for limit, api in ((50, 25), (200, 25), (200, 200), (500, 500)):
-        it, info = offers(o, d, A, B, limit, api)
-        if it is None:
-            print(r, limit, api, "FEHLER", info)
-            continue
-        best = {}
-        for x in it:
-            sg = [s["segment"] for s in ((x.get("sector") or {}).get("sectorSegments") or [])]
-            k, p = sg[0]["source"]["localTime"][:10], float(x["price"]["amount"])
-            best[k] = min(best.get(k, 1e9), p)
-        diff = [round(best[k] - cal[k]) for k in best.keys() & cal.keys()]
-        print(r, "limit", limit, "api", api, "→", len(it), "Angebote,", len(best), "von", len(cal), "Tagen,", info, "| Abweichung zum Kalender", collections.Counter(diff).most_common(4), flush=True)
-print("== 6. Kürzere Fenster (7 Tage)")
-for r in ("HAJ-LPA", "BCN-LPA", "LPA-STN"):
+    for a, b in (("2027-02-08", "2027-02-17"), ("2027-04-10", "2027-04-19")):
+        v = var(o, d, a, b, False, (1,), None, 50)
+        v["filter"].update(limit=50, flightsApiLimit=50, maxStopsCount=1)
+        j = post("SearchOneWayItinerariesQuery", ok, v)
+        g = (j.get("data") or {}).get("onewayItineraries") or {}
+        if g.get("__typename") != "Itineraries" and ok is Q2:
+            print("travelHack geht nicht:", str(j.get("errors") or g)[:300])
+            ok = QO
+            j = post("SearchOneWayItinerariesQuery", ok, v)
+            g = (j.get("data") or {}).get("onewayItineraries") or {}
+        L = g.get("itineraries") or []
+        rows = []
+        for x in L:
+            sg = [s["segment"] for s in x["sector"]["sectorSegments"]]
+            rows.append((sg[0]["source"]["localTime"][:10], float(x["price"]["amount"]), len(sg) - 1, tot(sg), "+".join(s["carrier"]["code"] for s in sg),
+                         ">".join([sg[0]["source"]["station"]["code"]] + [s["destination"]["station"]["code"] for s in sg]), sg[0]["source"]["localTime"][11:16] + "-" + sg[-1]["destination"]["localTime"][5:16],
+                         (x.get("travelHack") or {}).get("isVirtualInterlining")))
+        days = {x[0] for x in rows}
+        n1 = [x for x in rows if x[2] == 1]
+        print(f"{r} {a}: {len(rows)} Angebote, {len(days)} Tage, mit Umstieg {len(n1)}, davon ≤ 12 Std. {sum(x[3] <= 720 for x in n1)}", flush=True)
+        for x in sorted(n1, key=lambda x: x[1])[:4] + sorted((x for x in n1 if x[3] <= 720), key=lambda x: x[1])[:3]:
+            print("    ", x)
+print("== 9. Kofferpreis im Winter und Sommer")
+for r in ("STN-LPA", "LPA-STN", "BGY-LPA", "AGP-LPA", "HAM-LPA", "HAJ-LPA", "HAM-STN", "AGP-LBC"):
     o, d = r.split("-")
-    for limit, api in ((50, 25), (100, 100)):
-        it, info = offers(o, d, "2027-02-08", "2027-02-14", limit, api)
-        if it is None:
-            print(r, "FEHLER", info)
-            continue
-        days = collections.Counter(x["sector"]["sectorSegments"][0]["segment"]["source"]["localTime"][:10] for x in it)
-        print(r, limit, api, len(it), dict(sorted(days.items())), info, flush=True)
-print("== 7. Koffer je Fluggesellschaft (Preis, Gewicht) auf Strecken ab Hannover")
-al = {}
-for r in ("HAJ-LPA", "LPA-HAJ", "HAJ-PMI", "HAJ-BCN", "HAJ-ZRH", "HAJ-AMS", "HAJ-FRA", "HAJ-MUC", "HAJ-VIE", "HAJ-CPH", "HAJ-CDG", "HAJ-FUE", "FUE-LPA", "HAJ-TFS", "PMI-LPA", "AMS-LPA", "ZRH-LPA", "LIS-LPA", "FRA-LPA", "MUC-LPA", "CPH-LPA", "VIE-LPA"):
-    o, d = r.split("-")
-    it, info = offers(o, d, "2027-02-10", "2027-02-24", 50, 50)
-    for x in it or []:
-        sg = x["sector"]["sectorSegments"][0]["segment"]
-        bi = x.get("bagsInfo") or {}
-        t = (bi.get("checkedBagTiers") or [None])[0]
-        al.setdefault((sg["carrier"]["code"], r), collections.Counter())[(bi.get("includedCheckedBags"), t and round(float(t["tierPrice"]["amount"])), t and tuple((b.get("weight") or {}).get("value") for b in t["bags"]), bi.get("hasNoCheckedBaggage"))] += 1
-for k, v in sorted(al.items()):
-    print(k, v.most_common(4))
+    for a, b in (("2027-02-01", "2027-02-28"), ("2027-04-01", "2027-04-30"), ("2027-06-01", "2027-06-28")):
+        it, info = offers(o, d, a, b, 50, 50)
+        c = {}
+        for x in it or []:
+            sg = x["sector"]["sectorSegments"][0]["segment"]
+            t = ((x.get("bagsInfo") or {}).get("checkedBagTiers") or [None])[0]
+            c.setdefault(sg["carrier"]["code"], []).append(0 if (x.get("bagsInfo") or {}).get("includedCheckedBags") else t and round(float(t["tierPrice"]["amount"])))
+        print(r, a[:7], len(it or []), {k: (S.median([y for y in v if y is not None] or [0]), min(y for y in v if y is not None) if any(y is not None for y in v) else None, max(y for y in v if y is not None) if any(y is not None for y in v) else None, len(v)) for k, v in c.items()}, flush=True)
 print("Abrufe", N)
