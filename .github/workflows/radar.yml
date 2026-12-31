@@ -132,7 +132,9 @@ jobs:
           n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow radar.yml --limit 20 --json status \
               --jq '[.[]|select(.status=="queued" or .status=="pending" or .status=="waiting" or .status=="requested")]|length')
           echo "Rest: $left Zeitfenster, wartende Läufe: $n"
-          if [ "$left" -gt 0 ] && [ "$n" = "0" ]; then gh workflow run radar.yml -R "$GITHUB_REPOSITORY" -f mode=kiwi; fi
+          if [ "$left" -gt 0 ] && [ "$n" = "0" ]; then
+            for i in 1 2 3; do gh workflow run radar.yml -R "$GITHUB_REPOSITORY" -f mode=kiwi && break; sleep $((i * 10)); done
+          fi
 
       - uses: actions/upload-pages-artifact@v5
         with:

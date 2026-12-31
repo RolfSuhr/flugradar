@@ -64,5 +64,9 @@ jobs:
             s=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$i/jobs" --jq '[.jobs[]|select(.name=="radar")|.status][0] // "queued"') || s=completed
             case "$s" in completed|in_progress) ;; *) n=1 ;; esac
           done
-          if [ "$n" = "0" ]; then gh workflow run radar.yml -R "$GITHUB_REPOSITORY" -f mode=inbox && echo "Kurzlauf gestartet"
-          else echo "Ein Lauf wartet schon – er übernimmt die Lieferung"; fi
+          [ "$n" = "0" ] || { echo "Ein Lauf wartet schon – er übernimmt die Lieferung"; exit 0; }
+          for i in 1 2 3 4; do                      # GitHub antwortet manchmal mit HTTP 500 (31.12.2026, 14:24 UTC)
+            gh workflow run radar.yml -R "$GITHUB_REPOSITORY" -f mode=inbox && { echo "Kurzlauf gestartet"; exit 0; }
+            sleep $((i * 10))
+          done
+          echo "::warning::Kurzlauf ließ sich nicht starten – die Lieferung liegt sicher im Branch inbox, der nächste Lauf liest sie ein"
